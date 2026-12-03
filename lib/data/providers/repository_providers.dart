@@ -14,6 +14,11 @@ import '../../domain/repositories/contact_repository.dart';
 import '../../domain/repositories/loan_repository.dart';
 import '../../domain/repositories/wallet_repository.dart';
 import '../../domain/services/ledger_calculator.dart';
+import '../firebase/firestore_auth_repository.dart';
+import '../firebase/firestore_budget_repository.dart';
+import '../firebase/firestore_contact_repository.dart';
+import '../firebase/firestore_loan_repository.dart';
+import '../firebase/firestore_wallet_repository.dart';
 import '../mock/hostel_seed_data.dart';
 import '../mock/in_memory_repositories.dart';
 
@@ -41,6 +46,20 @@ final themeModeProvider = NotifierProvider<ThemeModeNotifier, ThemeMode>(
   ThemeModeNotifier.new,
 );
 
+/// Allows switching into Hostel Demo Mode at runtime even when
+/// `BackendMode.firebaseLive` is configured.
+class DemoModeOverrideNotifier extends Notifier<bool> {
+  @override
+  bool build() => false;
+
+  void setEnabled(bool enabled) => state = enabled;
+}
+
+final demoModeOverrideProvider =
+    NotifierProvider<DemoModeOverrideNotifier, bool>(
+  DemoModeOverrideNotifier.new,
+);
+
 /// Singleton in-memory hostel store used whenever `BackendMode.mockDemo` is active
 /// (and in widget/integration tests).
 final inMemoryStoreProvider = Provider<InMemoryHostelStore>((ref) {
@@ -49,50 +68,59 @@ final inMemoryStoreProvider = Provider<InMemoryHostelStore>((ref) {
 
 // -----------------------------------------------------------------------------
 // Repository Dependency Injection Providers
-// (TASK_01 wires Firebase repositories into the `firebaseLive` branch here)
 // -----------------------------------------------------------------------------
 
 final authRepositoryProvider = Provider<AuthRepository>((ref) {
   final env = ref.watch(appEnvironmentProvider);
-  if (env.backendMode == BackendMode.firebaseLive) {
-    // TASK_01 replaces this fallback with `FirestoreAuthRepository`.
-    return ref.watch(inMemoryStoreProvider);
+  final demoOverride = ref.watch(demoModeOverrideProvider);
+  if (env.backendMode == BackendMode.firebaseLive &&
+      env.isFirebaseInitialized &&
+      !demoOverride) {
+    return FirestoreAuthRepository();
   }
   return ref.watch(inMemoryStoreProvider);
 });
 
 final walletRepositoryProvider = Provider<WalletRepository>((ref) {
   final env = ref.watch(appEnvironmentProvider);
-  if (env.backendMode == BackendMode.firebaseLive) {
-    // TASK_01 replaces this fallback with `FirestoreWalletRepository`.
-    return ref.watch(inMemoryStoreProvider);
+  final demoOverride = ref.watch(demoModeOverrideProvider);
+  if (env.backendMode == BackendMode.firebaseLive &&
+      env.isFirebaseInitialized &&
+      !demoOverride) {
+    return FirestoreWalletRepository();
   }
   return ref.watch(inMemoryStoreProvider);
 });
 
 final contactRepositoryProvider = Provider<ContactRepository>((ref) {
   final env = ref.watch(appEnvironmentProvider);
-  if (env.backendMode == BackendMode.firebaseLive) {
-    // TASK_01 replaces this fallback with `FirestoreContactRepository`.
-    return ref.watch(inMemoryStoreProvider);
+  final demoOverride = ref.watch(demoModeOverrideProvider);
+  if (env.backendMode == BackendMode.firebaseLive &&
+      env.isFirebaseInitialized &&
+      !demoOverride) {
+    return FirestoreContactRepository();
   }
   return ref.watch(inMemoryStoreProvider);
 });
 
 final loanRepositoryProvider = Provider<LoanRepository>((ref) {
   final env = ref.watch(appEnvironmentProvider);
-  if (env.backendMode == BackendMode.firebaseLive) {
-    // TASK_01 replaces this fallback with `FirestoreLoanRepository`.
-    return ref.watch(inMemoryStoreProvider);
+  final demoOverride = ref.watch(demoModeOverrideProvider);
+  if (env.backendMode == BackendMode.firebaseLive &&
+      env.isFirebaseInitialized &&
+      !demoOverride) {
+    return FirestoreLoanRepository();
   }
   return ref.watch(inMemoryStoreProvider);
 });
 
 final budgetRepositoryProvider = Provider<BudgetRepository>((ref) {
   final env = ref.watch(appEnvironmentProvider);
-  if (env.backendMode == BackendMode.firebaseLive) {
-    // TASK_01 replaces this fallback with `FirestoreBudgetRepository`.
-    return ref.watch(inMemoryStoreProvider);
+  final demoOverride = ref.watch(demoModeOverrideProvider);
+  if (env.backendMode == BackendMode.firebaseLive &&
+      env.isFirebaseInitialized &&
+      !demoOverride) {
+    return FirestoreBudgetRepository();
   }
   return ref.watch(inMemoryStoreProvider);
 });
@@ -105,6 +133,21 @@ final currentUserProvider = StreamProvider<AppUser?>((ref) {
   return ref.watch(authRepositoryProvider).watchCurrentUser();
 });
 
+bool _isUnauthenticatedFirebaseLive(Ref ref) {
+  final env = ref.watch(appEnvironmentProvider);
+  final demoOverride = ref.watch(demoModeOverrideProvider);
+  if (env.backendMode != BackendMode.firebaseLive ||
+      !env.isFirebaseInitialized ||
+      demoOverride) {
+    return false;
+  }
+  final user = switch (ref.watch(currentUserProvider)) {
+    AsyncData(:final value) => value,
+    _ => null,
+  };
+  return user == null;
+}
+
 final activeUidProvider = Provider<String>((ref) {
   final authAsync = ref.watch(currentUserProvider);
   return switch (authAsync) {
@@ -114,6 +157,9 @@ final activeUidProvider = Provider<String>((ref) {
 });
 
 final walletsStreamProvider = StreamProvider<List<Wallet>>((ref) {
+  if (_isUnauthenticatedFirebaseLive(ref)) {
+    return Stream.value(const <Wallet>[]);
+  }
   final uid = ref.watch(activeUidProvider);
   return ref.watch(walletRepositoryProvider).watchWallets(uid);
 });
@@ -127,11 +173,17 @@ final totalAvailableBalanceProvider = Provider<int>((ref) {
 });
 
 final transactionsStreamProvider = StreamProvider<List<WalletTransaction>>((ref) {
+  if (_isUnauthenticatedFirebaseLive(ref)) {
+    return Stream.value(const <WalletTransaction>[]);
+  }
   final uid = ref.watch(activeUidProvider);
   return ref.watch(walletRepositoryProvider).watchTransactions(uid);
 });
 
 final contactsStreamProvider = StreamProvider<List<ContactPerson>>((ref) {
+  if (_isUnauthenticatedFirebaseLive(ref)) {
+    return Stream.value(const <ContactPerson>[]);
+  }
   final uid = ref.watch(activeUidProvider);
   return ref.watch(contactRepositoryProvider).watchContacts(uid);
 });
@@ -140,11 +192,14 @@ final pinnedContactsProvider = Provider<List<ContactPerson>>((ref) {
   final contactsAsync = ref.watch(contactsStreamProvider);
   return switch (contactsAsync) {
     AsyncData(:final value) => value.where((c) => c.isPinned).toList(),
-    _ => const [],
+    _ => const <ContactPerson>[],
   };
 });
 
 final allLoanEntriesStreamProvider = StreamProvider<List<LoanEntry>>((ref) {
+  if (_isUnauthenticatedFirebaseLive(ref)) {
+    return Stream.value(const <LoanEntry>[]);
+  }
   final uid = ref.watch(activeUidProvider);
   return ref.watch(loanRepositoryProvider).watchAllLoanEntries(uid);
 });
@@ -168,6 +223,9 @@ final debtSummaryProvider = Provider<OverallDebtSummary>((ref) {
 });
 
 final activeBudgetStreamProvider = StreamProvider<BudgetPlan>((ref) {
+  if (_isUnauthenticatedFirebaseLive(ref)) {
+    return const Stream<BudgetPlan>.empty();
+  }
   final uid = ref.watch(activeUidProvider);
   final cycleStartDay = switch (ref.watch(currentUserProvider)) {
     AsyncData(:final value) when value != null => value.budgetCycleStartDay,

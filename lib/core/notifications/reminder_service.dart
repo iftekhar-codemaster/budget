@@ -1,0 +1,222 @@
+import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_local_notifications/flutter_local_notifications.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:timezone/data/latest.dart' as tz_data;
+import 'package:timezone/timezone.dart' as tz;
+
+import '../../domain/models/app_user.dart';
+
+/// Offline-first local reminder service for HisabMate's Nightly 10:00 PM
+/// anti-forgetting ping ("Forgot any ৳40/৳50 today?").
+///
+/// Wraps [FlutterLocalNotificationsPlugin] and `timezone` with defensive error
+/// handling so headless widget tests and unsupported platforms never crash.
+class ReminderService {
+  ReminderService({FlutterLocalNotificationsPlugin? plugin})
+      : _plugin = plugin ?? FlutterLocalNotificationsPlugin();
+
+  static const int nightlyReminderId = 1001;
+  static const int defaultHour = 22;
+  static const int defaultMinute = 0;
+
+  static const String androidChannelId = 'hisabmate_nightly_reminder';
+  static const String androidChannelName = 'Nightly Hostel Reminder';
+  static const String androidChannelDescription =
+      'Daily reminder to quick-log small hostel loans and expenses.';
+
+  static const String reminderTitle = 'Forgot any ৳40/৳50 today?';
+  static const String reminderBody =
+      'Tap to quick-log hostel tea, rickshaw, or friend loans in 2 seconds.';
+
+  final FlutterLocalNotificationsPlugin _plugin;
+  bool _timeZonesInitialized = false;
+  bool _pluginInitialized = false;
+
+  bool? _lastSyncedEnabled;
+  int? _lastSyncedHour;
+  int? _lastSyncedMinute;
+
+  bool? get lastSyncedEnabled => _lastSyncedEnabled;
+  int? get lastSyncedHour => _lastSyncedHour;
+  int? get lastSyncedMinute => _lastSyncedMinute;
+
+  /// Ensures timezone database is initialized once per process and binds
+  /// [tz.local] to the device's local timezone offset (preferring `Asia/Dhaka`
+  /// for UTC+6) instead of leaving it at `Etc/UTC`.
+  void ensureTimeZonesInitialized() {
+    if (_timeZonesInitialized) return;
+    tz_data.initializeTimeZones();
+    tz.setLocalLocation(resolveLocationFor(DateTime.now()));
+    _timeZonesInitialized = true;
+  }
+
+  /// Resolves the best matching IANA [tz.Location] for [localNow].
+  @visibleForTesting
+  tz.Location resolveLocationFor(DateTime localNow) {
+    return resolveLocationForOffset(
+      localNow.timeZoneOffset,
+      targetName: localNow.timeZoneName,
+    );
+  }
+
+  /// Resolves the best matching IANA [tz.Location] for [targetOffset].
+  @visibleForTesting
+  tz.Location resolveLocationForOffset(
+    Duration targetOffset, {
+    String? targetName,
+  }) {
+    final locations = tz.timeZoneDatabase.locations;
+
+    if (targetOffset == const Duration(hours: 6) &&
+        locations.containsKey('Asia/Dhaka')) {
+      return locations['Asia/Dhaka']!;
+    }
+
+    tz.Location? firstOffsetMatch;
+    for (final location in locations.values) {
+      final zone = location.currentTimeZone;
+      if (zone.offset == targetOffset) {
+        if (targetName != null && zone.abbreviation == targetName) {
+          return location;
+        }
+        firstOffsetMatch ??= location;
+      }
+    }
+
+    return firstOffsetMatch ?? tz.UTC;
+  }
+
+  /// Computes the next local [tz.TZDateTime] occurrence for [hour]:[minute].
+  tz.TZDateTime computeNextScheduleDate({
+    required int hour,
+    required int minute,
+    tz.TZDateTime? now,
+  }) {
+    ensureTimeZonesInitialized();
+    final reference = now ?? tz.TZDateTime.now(tz.local);
+    var scheduled = tz.TZDateTime(
+      tz.local,
+      reference.year,
+      reference.month,
+      reference.day,
+      hour,
+      minute,
+    );
+    if (!scheduled.isAfter(reference)) {
+      scheduled = scheduled.add(const Duration(days: 1));
+    }
+    return scheduled;
+  }
+
+  /// Initializes the underlying local notifications plugin safely.
+  Future<void> ensureInitialized() async {
+    ensureTimeZonesInitialized();
+    if (_pluginInitialized) return;
+
+    try {
+      const settings = InitializationSettings(
+        android: AndroidInitializationSettings('@mipmap/ic_launcher'),
+        iOS: DarwinInitializationSettings(),
+        macOS: DarwinInitializationSettings(),
+        linux: LinuxInitializationSettings(
+          defaultActionName: 'Open HisabMate',
+        ),
+      );
+      await _plugin.initialize(settings: settings);
+
+      if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
+        final androidImpl = _plugin.resolvePlatformSpecificImplementation<
+            AndroidFlutterLocalNotificationsPlugin>();
+        await androidImpl?.requestNotificationsPermission();
+      }
+      _pluginInitialized = true;
+    } on MissingPluginException {
+      // Headless tests or environments without native plugin registration.
+    } on UnimplementedError {
+      // Unsupported target platform implementation.
+    } catch (_) {
+      // Never block UI or settings flow if notification init fails.
+    }
+  }
+
+  /// Schedules the recurring daily local notification at [hour]:[minute].
+  Future<void> scheduleNightlyReminder({
+    int hour = defaultHour,
+    int minute = defaultMinute,
+  }) async {
+    _lastSyncedEnabled = true;
+    _lastSyncedHour = hour;
+    _lastSyncedMinute = minute;
+
+    await ensureInitialized();
+    final scheduledDate = computeNextScheduleDate(hour: hour, minute: minute);
+
+    const details = NotificationDetails(
+      android: AndroidNotificationDetails(
+        androidChannelId,
+        androidChannelName,
+        channelDescription: androidChannelDescription,
+        importance: Importance.defaultImportance,
+        priority: Priority.defaultPriority,
+      ),
+      iOS: DarwinNotificationDetails(),
+      macOS: DarwinNotificationDetails(),
+      linux: LinuxNotificationDetails(),
+    );
+
+    try {
+      await _plugin.cancel(id: nightlyReminderId);
+      await _plugin.zonedSchedule(
+        id: nightlyReminderId,
+        scheduledDate: scheduledDate,
+        notificationDetails: details,
+        androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
+        title: reminderTitle,
+        body: reminderBody,
+        payload: 'nightly_quick_log',
+        matchDateTimeComponents: DateTimeComponents.time,
+      );
+    } on MissingPluginException {
+      // Safe no-op in headless widget tests.
+    } on UnimplementedError {
+      // Safe no-op on platforms without zonedSchedule support.
+    } catch (_) {
+      // Guard platform/permission failures gracefully.
+    }
+  }
+
+  /// Cancels the recurring nightly reminder notification.
+  Future<void> cancelNightlyReminder() async {
+    _lastSyncedEnabled = false;
+    try {
+      await _plugin.cancel(id: nightlyReminderId);
+    } on MissingPluginException {
+      // Safe no-op in headless widget tests.
+    } on UnimplementedError {
+      // Safe no-op on unsupported platforms.
+    } catch (_) {
+      // Guard platform failures gracefully.
+    }
+  }
+
+  /// Synchronizes scheduled notifications with the user's persisted preferences.
+  Future<void> syncWithUser(AppUser user) async {
+    _lastSyncedEnabled = user.nightlyReminderEnabled;
+    _lastSyncedHour = user.nightlyReminderHour;
+    _lastSyncedMinute = user.nightlyReminderMinute;
+
+    if (user.nightlyReminderEnabled) {
+      await scheduleNightlyReminder(
+        hour: user.nightlyReminderHour,
+        minute: user.nightlyReminderMinute,
+      );
+    } else {
+      await cancelNightlyReminder();
+    }
+  }
+}
+
+final reminderServiceProvider = Provider<ReminderService>((ref) {
+  return ReminderService();
+});

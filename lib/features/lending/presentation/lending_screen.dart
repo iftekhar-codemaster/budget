@@ -5,18 +5,72 @@ import 'package:go_router/go_router.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/utils/money.dart';
 import '../../../data/providers/repository_providers.dart';
-import '../../../domain/enums/ledger_enums.dart';
-import '../../../domain/models/loan_entry.dart';
+import '../../../domain/services/ledger_calculator.dart';
+import 'widgets/counterparty_resolution_card.dart';
+
+enum _KhataFilter {
+  all('All'),
+  pabo('Pabo (Owes Me)'),
+  debo('Debo (I Owe)'),
+  synced('Synced Friends'),
+  offline('Offline Contacts');
+
+  const _KhataFilter(this.label);
+
+  final String label;
+}
 
 /// 1-on-1 Hostel Debt Khata (`Pabo` / `Debo`) + Smart Counterparty Resolution Prompts.
-/// (Owned for full expansion by Agent Task `TASK_03`).
-class LendingScreen extends ConsumerWidget {
+class LendingScreen extends ConsumerStatefulWidget {
   const LendingScreen({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<LendingScreen> createState() => _LendingScreenState();
+}
+
+class _LendingScreenState extends ConsumerState<LendingScreen> {
+  final TextEditingController _searchCtrl = TextEditingController();
+  _KhataFilter _activeFilter = _KhataFilter.all;
+  String _searchQuery = '';
+
+  @override
+  void dispose() {
+    _searchCtrl.dispose();
+    super.dispose();
+  }
+
+  List<ContactNetSummary> _applyFilters(List<ContactNetSummary> items) {
+    final query = _searchQuery.trim().toLowerCase();
+    return items.where((summary) {
+      final matchesFilter = switch (_activeFilter) {
+        _KhataFilter.all => true,
+        _KhataFilter.pabo => summary.isPabo,
+        _KhataFilter.debo => summary.isDebo,
+        _KhataFilter.synced => summary.contact.isSyncedAppUser,
+        _KhataFilter.offline => !summary.contact.isSyncedAppUser,
+      };
+      if (!matchesFilter) return false;
+      if (query.isEmpty) return true;
+
+      final nameMatch = summary.contact.displayName.toLowerCase().contains(
+        query,
+      );
+      final codeMatch = (summary.contact.shortCode ?? '').toLowerCase().contains(
+        query,
+      );
+      final phoneMatch = (summary.contact.phoneNormalized ?? '')
+          .toLowerCase()
+          .contains(query);
+      return nameMatch || codeMatch || phoneMatch;
+    }).toList();
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final debtSummary = ref.watch(debtSummaryProvider);
     final uid = ref.watch(activeUidProvider);
+    final filteredContacts = _applyFilters(debtSummary.contactSummaries);
+    final netPos = debtSummary.netPositionPaisa;
 
     return Scaffold(
       appBar: AppBar(
@@ -24,7 +78,7 @@ class LendingScreen extends ConsumerWidget {
         actions: [
           IconButton(
             tooltip: 'Add Offline or Synced Friend',
-            onPressed: () => _showAddContactDialog(context, ref),
+            onPressed: () => _showAddContactDialog(context),
             icon: const Icon(Icons.person_add_alt_1_rounded),
           ),
         ],
@@ -32,80 +86,275 @@ class LendingScreen extends ConsumerWidget {
       body: ListView(
         padding: const EdgeInsets.fromLTRB(16, 8, 16, 96),
         children: [
+          // Summary Header Card: Total Pabo / Total Debo / Net Position
+          Card(
+            child: Padding(
+              padding: const EdgeInsets.all(14),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: _SummaryMetricTile(
+                      label: 'Total Pabo',
+                      value: Money.format(debtSummary.totalPaboPaisa),
+                      color: AppColors.paboGreen,
+                    ),
+                  ),
+                  Container(
+                    width: 1,
+                    height: 36,
+                    color: Theme.of(
+                      context,
+                    ).colorScheme.outlineVariant.withAlpha(110),
+                  ),
+                  Expanded(
+                    child: _SummaryMetricTile(
+                      label: 'Total Debo',
+                      value: Money.format(debtSummary.totalDeboPaisa),
+                      color: AppColors.deboCoral,
+                    ),
+                  ),
+                  Container(
+                    width: 1,
+                    height: 36,
+                    color: Theme.of(
+                      context,
+                    ).colorScheme.outlineVariant.withAlpha(110),
+                  ),
+                  Expanded(
+                    child: _SummaryMetricTile(
+                      label: 'Net Position',
+                      value: netPos == 0
+                          ? '৳0'
+                          : Money.format(netPos, showPlusSign: true),
+                      color: netPos == 0
+                          ? Theme.of(context).colorScheme.onSurface
+                          : (netPos > 0
+                                ? AppColors.paboGreen
+                                : AppColors.deboCoral),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height: 12),
+
+          // Live Search Bar
+          TextField(
+            controller: _searchCtrl,
+            onChanged: (val) => setState(() => _searchQuery = val),
+            decoration: InputDecoration(
+              hintText: 'Search by name, code (HM304B), or phone...',
+              prefixIcon: const Icon(Icons.search_rounded),
+              isDense: true,
+              suffixIcon: _searchQuery.isEmpty
+                  ? null
+                  : IconButton(
+                      tooltip: 'Clear search',
+                      onPressed: () {
+                        _searchCtrl.clear();
+                        setState(() => _searchQuery = '');
+                      },
+                      icon: const Icon(Icons.close_rounded),
+                    ),
+            ),
+          ),
+          const SizedBox(height: 10),
+
+          // Filter Chips
+          Wrap(
+            spacing: 8,
+            runSpacing: 6,
+            children: [
+              for (final filter in _KhataFilter.values)
+                ChoiceChip(
+                  label: Text(filter.label),
+                  selected: _activeFilter == filter,
+                  onSelected: (_) => setState(() => _activeFilter = filter),
+                ),
+            ],
+          ),
+          const SizedBox(height: 12),
+
           // Pending 1-Tap Counterparty Wallet/Expense Prompts
           for (final pending in debtSummary.pendingResolutionEntries)
             Padding(
               padding: const EdgeInsets.only(bottom: 12),
-              child: _PendingResolutionCard(entry: pending, currentUid: uid),
+              child: CounterpartyResolutionCard(
+                key: ValueKey('pending_${pending.id}'),
+                entry: pending,
+                currentUid: uid,
+              ),
             ),
 
-          for (final summary in debtSummary.contactSummaries)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 10),
-              child: Card(
-                child: ListTile(
-                  onTap: () =>
-                      context.push('/lending/contact/${summary.contact.id}'),
-                  leading: CircleAvatar(
-                    child: Text(summary.contact.initials),
-                  ),
-                  title: Row(
-                    children: [
-                      Flexible(
-                        child: Text(
-                          summary.contact.displayName,
-                          style: const TextStyle(fontWeight: FontWeight.w700),
-                        ),
+          if (filteredContacts.isEmpty)
+            Card(
+              child: Padding(
+                padding: const EdgeInsets.all(24),
+                child: Column(
+                  children: [
+                    Icon(
+                      Icons.people_outline_rounded,
+                      size: 36,
+                      color: Theme.of(context).colorScheme.outline,
+                    ),
+                    const SizedBox(height: 8),
+                    const Text(
+                      'No 1-on-1 contacts match this filter.',
+                      style: TextStyle(fontWeight: FontWeight.w600),
+                    ),
+                  ],
+                ),
+              ),
+            )
+          else
+            for (final summary in filteredContacts)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 10),
+                child: Card(
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(18),
+                    onTap: () => context.push(
+                      '/lending/contact/${summary.contact.id}',
+                    ),
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(12, 12, 6, 12),
+                      child: Row(
+                        children: [
+                          CircleAvatar(
+                            child: Text(summary.contact.initials),
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Row(
+                                  children: [
+                                    Flexible(
+                                      child: Text(
+                                        summary.contact.displayName,
+                                        style: const TextStyle(
+                                          fontWeight: FontWeight.w700,
+                                          fontSize: 15,
+                                        ),
+                                        overflow: TextOverflow.ellipsis,
+                                      ),
+                                    ),
+                                    const SizedBox(width: 5),
+                                    if (summary.contact.isSyncedAppUser)
+                                      const Icon(
+                                        Icons.cloud_done_rounded,
+                                        size: 15,
+                                        color: AppColors.accentTeal,
+                                      )
+                                    else
+                                      Icon(
+                                        Icons.smartphone_rounded,
+                                        size: 15,
+                                        color: Theme.of(
+                                          context,
+                                        ).colorScheme.outline,
+                                      ),
+                                  ],
+                                ),
+                                const SizedBox(height: 2),
+                                Text(
+                                  '${summary.contact.roleTag ?? (summary.contact.isSyncedAppUser ? "Synced Friend" : "Offline Contact")}'
+                                  '${summary.contact.shortCode != null ? " (${summary.contact.shortCode})" : ""}'
+                                  ' • ${summary.activeEntryCount} items',
+                                  style: Theme.of(context).textTheme.bodySmall,
+                                  maxLines: 2,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                                if (summary.pendingResolutionCount > 0) ...[
+                                  const SizedBox(height: 4),
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 6,
+                                      vertical: 2,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color: AppColors.warningAmber.withAlpha(
+                                        36,
+                                      ),
+                                      borderRadius: BorderRadius.circular(8),
+                                    ),
+                                    child: Text(
+                                      '${summary.pendingResolutionCount} pending',
+                                      style: const TextStyle(
+                                        fontSize: 10,
+                                        fontWeight: FontWeight.w700,
+                                        color: AppColors.warningAmber,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ],
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Column(
+                            mainAxisSize: MainAxisSize.min,
+                            crossAxisAlignment: CrossAxisAlignment.end,
+                            children: [
+                              Text(
+                                summary.isSettled
+                                    ? '৳0'
+                                    : Money.format(summary.absBalancePaisa),
+                                style: TextStyle(
+                                  fontSize: 15,
+                                  fontWeight: FontWeight.w800,
+                                  color: summary.isSettled
+                                      ? null
+                                      : (summary.isPabo
+                                            ? AppColors.paboGreen
+                                            : AppColors.deboCoral),
+                                ),
+                              ),
+                              Text(
+                                summary.isSettled
+                                    ? 'Settled'
+                                    : (summary.isPabo
+                                          ? 'Pabo (Owes me)'
+                                          : 'Debo (I owe)'),
+                                style: Theme.of(context).textTheme.labelSmall,
+                              ),
+                            ],
+                          ),
+                          IconButton(
+                            tooltip: summary.contact.isPinned
+                                ? 'Unpin contact'
+                                : 'Pin contact',
+                            visualDensity: VisualDensity.compact,
+                            onPressed: () {
+                              ref.read(contactRepositoryProvider).togglePin(
+                                uid: uid,
+                                contactId: summary.contact.id,
+                                isPinned: !summary.contact.isPinned,
+                              );
+                            },
+                            icon: Icon(
+                              summary.contact.isPinned
+                                  ? Icons.star_rounded
+                                  : Icons.star_outline_rounded,
+                              color: summary.contact.isPinned
+                                  ? AppColors.warningAmber
+                                  : Theme.of(context).colorScheme.outline,
+                            ),
+                          ),
+                        ],
                       ),
-                      const SizedBox(width: 6),
-                      if (summary.contact.isSyncedAppUser)
-                        const Icon(
-                          Icons.cloud_done_rounded,
-                          size: 16,
-                          color: AppColors.accentTeal,
-                        ),
-                    ],
-                  ),
-                  subtitle: Text(
-                    '${summary.contact.roleTag ?? "Contact"} • ${summary.activeEntryCount} items',
-                  ),
-                  trailing: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    crossAxisAlignment: CrossAxisAlignment.end,
-                    children: [
-                      Text(
-                        summary.isSettled
-                            ? '৳0'
-                            : Money.format(summary.absBalancePaisa),
-                        style: TextStyle(
-                          fontSize: 16,
-                          fontWeight: FontWeight.w800,
-                          color: summary.isSettled
-                              ? null
-                              : (summary.isPabo
-                                  ? AppColors.paboGreen
-                                  : AppColors.deboCoral),
-                        ),
-                      ),
-                      Text(
-                        summary.isSettled
-                            ? 'Settled'
-                            : (summary.isPabo
-                                ? 'Pabo (Owes me)'
-                                : 'Debo (I owe)'),
-                        style: Theme.of(context).textTheme.labelSmall,
-                      ),
-                    ],
+                    ),
                   ),
                 ),
               ),
-            ),
         ],
       ),
     );
   }
 
-  void _showAddContactDialog(BuildContext context, WidgetRef ref) {
+  void _showAddContactDialog(BuildContext context) {
     final nameCtrl = TextEditingController();
     final codeOrPhoneCtrl = TextEditingController();
 
@@ -141,10 +390,14 @@ class LendingScreen extends ConsumerWidget {
             onPressed: () async {
               final query = codeOrPhoneCtrl.text.trim();
               final contactRepo = ref.read(contactRepositoryProvider);
-              final currentUser = ref.read(authRepositoryProvider).currentUserSync;
+              final currentUser = ref
+                  .read(authRepositoryProvider)
+                  .currentUserSync;
 
               if (query.isNotEmpty && currentUser != null) {
-                final found = await contactRepo.lookupAppUserByCodeOrPhone(query);
+                final found = await contactRepo.lookupAppUserByCodeOrPhone(
+                  query,
+                );
                 if (found != null && found.uid != currentUser.uid) {
                   await contactRepo.linkAppUserContact(
                     currentUser: currentUser,
@@ -173,75 +426,39 @@ class LendingScreen extends ConsumerWidget {
   }
 }
 
-class _PendingResolutionCard extends ConsumerWidget {
-  const _PendingResolutionCard({
-    required this.entry,
-    required this.currentUid,
+class _SummaryMetricTile extends StatelessWidget {
+  const _SummaryMetricTile({
+    required this.label,
+    required this.value,
+    required this.color,
   });
 
-  final LoanEntry entry;
-  final String currentUid;
+  final String label;
+  final String value;
+  final Color color;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final amountStr = Money.format(entry.amountPaisa);
-    return Card(
-      color: AppColors.warningAmber.withAlpha(24),
-      child: Padding(
-        padding: const EdgeInsets.all(14),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              'Synced Entry: $amountStr (${entry.note.isEmpty ? "Loan" : entry.note})',
-              style: const TextStyle(fontWeight: FontWeight.w700),
-            ),
-            const SizedBox(height: 4),
-            const Text(
-              'Debt updated! How should this affect YOUR personal wallet/budget?',
-            ),
-            const SizedBox(height: 10),
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: [
-                FilledButton.tonal(
-                  onPressed: () => ref
-                      .read(loanRepositoryProvider)
-                      .resolveCounterpartyImpact(
-                        currentUid: currentUid,
-                        entry: entry,
-                        resolution: CounterpartyResolution.walletApplied,
-                        targetWalletId: 'wallet_cash',
-                      ),
-                  child: Text('+ $amountStr Hand Cash'),
-                ),
-                FilledButton.tonal(
-                  onPressed: () => ref
-                      .read(loanRepositoryProvider)
-                      .resolveCounterpartyImpact(
-                        currentUid: currentUid,
-                        entry: entry,
-                        resolution: CounterpartyResolution.expenseLogged,
-                        expenseCategoryId: 'tong_snacks',
-                      ),
-                  child: const Text('Paid Bill For Me (Log Expense)'),
-                ),
-                TextButton(
-                  onPressed: () => ref
-                      .read(loanRepositoryProvider)
-                      .resolveCounterpartyImpact(
-                        currentUid: currentUid,
-                        entry: entry,
-                        resolution: CounterpartyResolution.dismissed,
-                      ),
-                  child: const Text('Debt Only'),
-                ),
-              ],
-            ),
-          ],
+  Widget build(BuildContext context) {
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text(
+          label,
+          style: Theme.of(context).textTheme.labelSmall,
+          textAlign: TextAlign.center,
         ),
-      ),
+        const SizedBox(height: 4),
+        Text(
+          value,
+          style: TextStyle(
+            fontSize: 16,
+            fontWeight: FontWeight.w800,
+            color: color,
+          ),
+          textAlign: TextAlign.center,
+          overflow: TextOverflow.ellipsis,
+        ),
+      ],
     );
   }
 }

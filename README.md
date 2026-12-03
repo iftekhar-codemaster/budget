@@ -15,7 +15,7 @@
 - **Bangladeshi Wallets & Cash-Out Fees**: `Hand Cash`, `bKash`, `Nagad`, Custom Wallets, and Cash-Out fee splitting (`fees_charges` budget tracking).
 - **WhatsApp / Messenger Receipt Generator**: Polite itemized breakdown + your `bKash`/`Nagad` number for effortless 1-tap sharing.
 - **Nightly 10:00 PM Local Reminder**: Gentle offline ping so you never sleep forgetting a `৳40` / `৳50` loan.
-
+/
 ---
 
 ## Quick Start (Zero Config Required!)

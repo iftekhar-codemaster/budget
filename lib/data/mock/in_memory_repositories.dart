@@ -681,10 +681,38 @@ class InMemoryHostelStore
   }) async {
     final idx = _loans.indexWhere((e) => e.id == entry.id);
     if (idx == -1) return;
-    _loans[idx] = _loans[idx].copyWith(
+    final existing = _loans[idx];
+    if (existing.isDeleted) return;
+
+    final now = DateTime.now();
+    _loans[idx] = existing.copyWith(
       isDeleted: true,
-      updatedAt: DateTime.now(),
+      updatedAt: now,
     );
+
+    final linkedTxs =
+        _transactions.where((t) => t.linkedLoanEntryId == entry.id).toList();
+    if (linkedTxs.isNotEmpty) {
+      for (final tx in linkedTxs) {
+        if (!tx.countsTowardBudget) {
+          final delta = switch (tx.type) {
+            TransactionType.loanOut ||
+            TransactionType.repaymentOut =>
+              tx.amountPaisa,
+            TransactionType.loanIn ||
+            TransactionType.repaymentIn =>
+              -tx.amountPaisa,
+            _ => 0,
+          };
+          if (delta != 0) {
+            _adjustWalletBalance(tx.walletId, delta, now);
+          }
+        }
+      }
+      _transactions.removeWhere((t) => t.linkedLoanEntryId == entry.id);
+      _emitTransactions();
+    }
+
     _emitLoans();
   }
 

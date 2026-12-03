@@ -1,0 +1,315 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>HisabMate — Quick Log</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            'glass-bg': '#EEF2F6',
+            'glass-wash-a': '#E0E7FF',
+            'glass-wash-b': '#CCFBF1',
+            'glass-panel': 'rgba(255, 255, 255, 0.68)',
+            'glass-panel-strong': 'rgba(255, 255, 255, 0.86)',
+            'glass-border': 'rgba(255, 255, 255, 0.85)',
+            'glass-hairline': 'rgba(148, 163, 184, 0.25)',
+            'ink-primary': '#1E293B',
+            'ink-secondary': '#475569',
+            'ink-muted': '#475569',
+            'accent-pabo': '#0F766E',
+            'accent-pabo-soft': 'rgba(204, 251, 241, 0.75)',
+            'accent-debo': '#BE123C',
+            'accent-debo-soft': 'rgba(255, 228, 230, 0.75)',
+            'accent-amber': '#B45309',
+            'accent-amber-soft': 'rgba(254, 243, 199, 0.75)',
+          },
+          fontFamily: {
+            'display': ['"Plus Jakarta Sans"', 'sans-serif'],
+            'body': ['"Inter"', 'sans-serif'],
+          },
+          fontSize: {
+            'glass-hero': ['36px', { lineHeight: '42px', letterSpacing: '-0.03em', fontWeight: '600' }],
+            'glass-title': ['17px', { lineHeight: '24px', letterSpacing: '-0.015em', fontWeight: '600' }],
+            'glass-body': ['14px', { lineHeight: '20px', fontWeight: '400' }],
+            'glass-label': ['12px', { lineHeight: '16px', fontWeight: '500' }],
+          },
+        },
+      },
+    };
+  </script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&amp;family=Plus+Jakarta+Sans:wght@500;600;700&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined, .material-symbols-rounded, .material-symbols-sharp, .material-icons { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }
+    .glass-canvas {
+      background-color: #EEF2F6;
+      background-image:
+        radial-gradient(circle at 12% 8%, rgba(204, 251, 241, 0.75) 0%, transparent 45%),
+        radial-gradient(circle at 88% 18%, rgba(224, 231, 255, 0.8) 0%, transparent 45%),
+        radial-gradient(circle at 50% 85%, rgba(241, 245, 249, 0.9) 0%, transparent 55%);
+    }
+  </style>
+</head>
+<body class="glass-canvas text-ink-primary font-body antialiased">
+  <div class="min-h-[884px] w-full max-w-[390px] mx-auto flex flex-col justify-between pb-24" data-stitch-vh="min-h-[884px]===min-h-screen">
+    <!-- Top Frosted HUD -->
+    <header class="px-4 pt-5 pb-3 flex flex-col gap-3">
+      <div class="flex items-center justify-between">
+        <div class="flex items-center gap-2.5">
+          <div class="w-8 h-8 rounded-xl bg-glass-panel-strong backdrop-blur-md border border-glass-border flex items-center justify-center text-accent-pabo shadow-sm">
+            <span class="material-symbols-outlined text-[18px]" aria-hidden="true">account_balance_wallet</span>
+          </div>
+          <div class="flex flex-col">
+            <span class="font-display text-glass-title text-ink-primary leading-tight">HisabMate</span>
+            <span class="font-body text-glass-label text-ink-muted">Hall 4 • Offline ready</span>
+          </div>
+        </div>
+
+        <button type="button" aria-label="10:00 PM loan reminder active" class="px-2.5 py-1.5 rounded-full bg-glass-panel backdrop-blur-md border border-glass-border flex items-center gap-1.5 text-ink-secondary font-body text-glass-label shadow-sm">
+          <span class="material-symbols-outlined text-[15px] text-accent-amber" aria-hidden="true">bedtime</span>
+          <span>10:00 PM</span>
+        </button>
+      </div>
+
+      <!-- Asymmetric Glass HUD -->
+      <div class="grid grid-cols-12 gap-2.5 items-stretch">
+        <div class="col-span-6 p-3.5 rounded-2xl bg-glass-panel backdrop-blur-md border border-glass-border shadow-sm flex flex-col justify-between gap-2">
+          <div class="flex items-center justify-between">
+            <span class="font-body text-glass-label text-ink-secondary">Safe today</span>
+            <span class="font-body text-glass-label text-accent-pabo tabular-nums">68%</span>
+          </div>
+          <span class="font-display text-glass-title text-ink-primary tabular-nums">৳320</span>
+          <div class="w-full h-1.5 rounded-full bg-glass-hairline overflow-hidden">
+            <div class="h-full w-[68%] rounded-full bg-accent-pabo"></div>
+          </div>
+        </div>
+
+        <div class="col-span-6 p-3.5 rounded-2xl bg-glass-panel backdrop-blur-md border border-glass-border shadow-sm flex flex-col justify-between gap-1.5">
+          <div class="flex items-center justify-between">
+            <span class="font-body text-glass-label text-ink-secondary">Pabo</span>
+            <span id="term-pabo" class="font-display text-glass-body font-semibold text-accent-pabo tabular-nums">৳1,450</span>
+          </div>
+          <div class="h-px bg-glass-hairline"></div>
+          <div class="flex items-center justify-between">
+            <span class="font-body text-glass-label text-ink-secondary">Debo</span>
+            <span id="term-debo" class="font-display text-glass-body font-semibold text-accent-debo tabular-nums">৳340</span>
+          </div>
+        </div>
+      </div>
+    </header>
+
+    <!-- Main Frosted Command Pad -->
+    <main class="px-4 pt-1 flex flex-col gap-3.5 flex-1">
+      <!-- Mode Switch -->
+      <div class="grid grid-cols-3 gap-1 p-1 rounded-2xl bg-glass-panel backdrop-blur-md border border-glass-border shadow-sm" role="group" aria-label="Entry mode">
+        <button type="button" data-mode="pabo" class="mode-btn py-2 rounded-xl bg-glass-panel-strong text-accent-pabo font-body text-glass-label font-semibold shadow-sm transition-colors">Pabo</button>
+        <button type="button" data-mode="debo" class="mode-btn py-2 rounded-xl text-ink-secondary font-body text-glass-label transition-colors hover:text-ink-primary">Debo</button>
+        <button type="button" data-mode="spend" class="mode-btn py-2 rounded-xl text-ink-secondary font-body text-glass-label transition-colors hover:text-ink-primary">Spend</button>
+      </div>
+
+      <!-- Live Amount Readout -->
+      <section aria-label="Amount readout" class="p-4 rounded-3xl bg-glass-panel-strong backdrop-blur-md border border-glass-border shadow-sm flex flex-col gap-3">
+        <div class="flex items-center justify-between">
+          <span id="mode-caption" class="font-body text-glass-label text-accent-pabo">Lending to Tariq</span>
+          <button id="clear-amt" type="button" class="px-2.5 py-1 rounded-full bg-glass-panel border border-glass-hairline text-ink-secondary font-body text-glass-label hover:text-ink-primary">Clear</button>
+        </div>
+
+        <div class="flex items-center justify-between gap-2">
+          <div class="flex items-baseline gap-1">
+            <span class="font-display text-glass-title text-ink-muted">৳</span>
+            <span id="live-amount" class="font-display text-glass-hero text-ink-primary tabular-nums">50</span>
+          </div>
+          <span class="px-2.5 py-1 rounded-full bg-accent-pabo-soft text-accent-pabo font-body text-glass-label">
+            Quick log
+          </span>
+        </div>
+
+        <!-- Instant Bump Keys -->
+        <div class="grid grid-cols-4 gap-2">
+          <button type="button" data-bump="20" class="bump-btn py-2.5 rounded-xl bg-glass-panel border border-glass-hairline font-display text-glass-body font-medium text-ink-primary tabular-nums hover:bg-glass-panel-strong active:scale-95">+20</button>
+          <button type="button" data-bump="40" class="bump-btn py-2.5 rounded-xl bg-glass-panel border border-glass-hairline font-display text-glass-body font-medium text-ink-primary tabular-nums hover:bg-glass-panel-strong active:scale-95">+40</button>
+          <button type="button" data-bump="50" class="bump-btn py-2.5 rounded-xl bg-glass-panel border border-glass-hairline font-display text-glass-body font-medium text-ink-primary tabular-nums hover:bg-glass-panel-strong active:scale-95">+50</button>
+          <button type="button" data-bump="100" class="bump-btn py-2.5 rounded-xl bg-glass-panel border border-glass-hairline font-display text-glass-body font-medium text-ink-primary tabular-nums hover:bg-glass-panel-strong active:scale-95">+100</button>
+        </div>
+      </section>
+
+      <!-- Roommate Speed-Dial -->
+      <section aria-label="Roommate speed dial" class="flex flex-col gap-2">
+        <div class="flex items-center justify-between px-1">
+          <span class="font-body text-glass-label text-ink-secondary">Pinned roommates</span>
+          <span class="font-body text-glass-label text-ink-muted">6 contacts</span>
+        </div>
+        <div class="grid grid-cols-4 gap-2">
+          <button type="button" data-person="Tariq" class="dial-btn p-2.5 rounded-2xl bg-glass-panel-strong backdrop-blur-md border border-accent-pabo shadow-sm flex flex-col items-center gap-1">
+            <span class="font-display text-glass-body font-semibold text-accent-pabo">TH</span>
+            <span class="font-body text-glass-label text-ink-primary">Tariq</span>
+          </button>
+          <button type="button" data-person="Nafis" class="dial-btn p-2.5 rounded-2xl bg-glass-panel backdrop-blur-md border border-glass-border flex flex-col items-center gap-1 hover:bg-glass-panel-strong">
+            <span class="font-display text-glass-body font-medium text-ink-secondary">NR</span>
+            <span class="font-body text-glass-label text-ink-secondary">Nafis</span>
+          </button>
+          <button type="button" data-person="Rohan" class="dial-btn p-2.5 rounded-2xl bg-glass-panel backdrop-blur-md border border-glass-border flex flex-col items-center gap-1 hover:bg-glass-panel-strong">
+            <span class="font-display text-glass-body font-medium text-ink-secondary">RK</span>
+            <span class="font-body text-glass-label text-ink-secondary">Rohan</span>
+          </button>
+          <button type="button" data-person="Tong Mama" class="dial-btn p-2.5 rounded-2xl bg-glass-panel backdrop-blur-md border border-glass-border flex flex-col items-center gap-1 hover:bg-glass-panel-strong">
+            <span class="font-display text-glass-body font-medium text-accent-amber">TM</span>
+            <span class="font-body text-glass-label text-ink-secondary">Mama</span>
+          </button>
+        </div>
+      </section>
+
+      <!-- Coupled Wallet Strip -->
+      <section aria-label="Coupled wallet" class="grid grid-cols-3 gap-2">
+        <button type="button" data-w="bKash" class="w-btn p-3 rounded-2xl bg-glass-panel-strong backdrop-blur-md border border-accent-pabo shadow-sm flex flex-col items-start gap-0.5">
+          <span class="font-body text-glass-label text-accent-pabo">bKash</span>
+          <span id="w-bkash" class="font-display text-glass-body font-semibold text-ink-primary tabular-nums">৳2,410</span>
+        </button>
+        <button type="button" data-w="Hand Cash" class="w-btn p-3 rounded-2xl bg-glass-panel backdrop-blur-md border border-glass-border flex flex-col items-start gap-0.5">
+          <span class="font-body text-glass-label text-ink-muted">Hand Cash</span>
+          <span id="w-cash" class="font-display text-glass-body font-semibold text-ink-primary tabular-nums">৳850</span>
+        </button>
+        <button type="button" data-w="Nagad" class="w-btn p-3 rounded-2xl bg-glass-panel backdrop-blur-md border border-glass-border flex flex-col items-start gap-0.5">
+          <span class="font-body text-glass-label text-ink-muted">Nagad</span>
+          <span id="w-nagad" class="font-display text-glass-body font-semibold text-ink-primary tabular-nums">৳1,120</span>
+        </button>
+      </section>
+
+      <!-- Primary Commit Trigger -->
+      <button id="commit-btn" type="button" class="w-full py-3.5 rounded-2xl bg-ink-primary text-white font-display text-glass-body font-semibold shadow-sm flex items-center justify-center gap-2 active:scale-[0.98]">
+        <span class="material-symbols-outlined text-[18px]" aria-hidden="true">bolt</span>
+        <span id="commit-text">Log ৳50 Pabo • Tariq</span>
+      </button>
+
+      <!-- Compact Recent Feed -->
+      <section aria-label="Latest entries" class="rounded-2xl bg-glass-panel backdrop-blur-md border border-glass-border shadow-sm divide-y divide-glass-hairline">
+        <div class="px-4 py-2.5 flex items-center justify-between">
+          <span class="font-body text-glass-body text-ink-primary">Tong Mama • Tea</span>
+          <span class="font-display text-glass-body font-semibold text-accent-debo tabular-nums">-৳40</span>
+        </div>
+        <div class="px-4 py-2.5 flex items-center justify-between">
+          <span class="font-body text-glass-body text-ink-primary">Tariq • Rickshaw</span>
+          <span class="font-display text-glass-body font-semibold text-accent-pabo tabular-nums">+৳50</span>
+        </div>
+      </section>
+    </main>
+
+    <!-- Floating Frosted Pill Navigation -->
+    <nav aria-label="Main navigation" class="fixed bottom-4 left-1/2 -translate-x-1/2 w-[358px] z-20 px-2 py-2 rounded-3xl bg-glass-panel-strong backdrop-blur-lg border border-glass-border shadow-md grid grid-cols-4 gap-1">
+      <a href="../home-concept-terminal/NightCanteenTerminal.html" aria-current="page" class="py-1.5 rounded-2xl bg-accent-pabo-soft text-accent-pabo flex flex-col items-center gap-0.5">
+        <span class="material-symbols-outlined text-[20px]" aria-hidden="true">dialpad</span>
+        <span class="font-body text-glass-label">Quick log</span>
+      </a>
+      <a href="../ledger-terminal/PaboDeboLedger.html" class="py-1.5 rounded-2xl text-ink-secondary flex flex-col items-center gap-0.5 hover:text-ink-primary">
+        <span class="material-symbols-outlined text-[20px]" aria-hidden="true">swap_horiz</span>
+        <span class="font-body text-glass-label">Ledger</span>
+      </a>
+      <a href="../wallets-terminal/WalletsAndTransfers.html" class="py-1.5 rounded-2xl text-ink-secondary flex flex-col items-center gap-0.5 hover:text-ink-primary">
+        <span class="material-symbols-outlined text-[20px]" aria-hidden="true">account_balance_wallet</span>
+        <span class="font-body text-glass-label">Wallets</span>
+      </a>
+      <a href="../budget-terminal/MonthlyBudget.html" class="py-1.5 rounded-2xl text-ink-secondary flex flex-col items-center gap-0.5 hover:text-ink-primary">
+        <span class="material-symbols-outlined text-[20px]" aria-hidden="true">donut_small</span>
+        <span class="font-body text-glass-label">Budget</span>
+      </a>
+    </nav>
+  </div>
+
+  <script>
+    (function () {
+      let mode = 'pabo';
+      let amount = 50;
+      let person = 'Tariq';
+      let wallet = 'bKash';
+      let pabo = 1450;
+      let debo = 340;
+      const wBal = { 'bKash': 2410, 'Hand Cash': 850, 'Nagad': 1120 };
+
+      const liveAmt = document.getElementById('live-amount');
+      const caption = document.getElementById('mode-caption');
+      const commitBtn = document.getElementById('commit-btn');
+      const commitText = document.getElementById('commit-text');
+
+      function syncUI() {
+        liveAmt.textContent = amount;
+        const label = mode === 'pabo' ? 'Lending to ' + person : mode === 'debo' ? 'Borrowed from ' + person : 'Personal spend • ' + wallet;
+        caption.textContent = label;
+        caption.className = 'font-body text-glass-label ' + (mode === 'debo' ? 'text-accent-debo' : mode === 'spend' ? 'text-accent-amber' : 'text-accent-pabo');
+        const modeTitle = mode === 'pabo' ? 'Pabo' : mode === 'debo' ? 'Debo' : 'Spend';
+        commitText.textContent = 'Log ৳' + amount + ' ' + modeTitle + (mode === 'spend' ? '' : ' • ' + person);
+      }
+
+      document.querySelectorAll('.mode-btn').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          mode = btn.dataset.mode;
+          document.querySelectorAll('.mode-btn').forEach(function (b) {
+            const active = b === btn;
+            b.className = active
+              ? 'mode-btn py-2 rounded-xl bg-glass-panel-strong font-body text-glass-label font-semibold shadow-sm transition-colors ' + (mode === 'debo' ? 'text-accent-debo' : mode === 'spend' ? 'text-accent-amber' : 'text-accent-pabo')
+              : 'mode-btn py-2 rounded-xl text-ink-secondary font-body text-glass-label transition-colors hover:text-ink-primary';
+          });
+          syncUI();
+        });
+      });
+
+      document.querySelectorAll('.bump-btn').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          amount += Number(btn.dataset.bump);
+          syncUI();
+        });
+      });
+
+      document.getElementById('clear-amt').addEventListener('click', function () {
+        amount = 0;
+        syncUI();
+      });
+
+      document.querySelectorAll('.dial-btn').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          person = btn.dataset.person;
+          document.querySelectorAll('.dial-btn').forEach(function (b) {
+            b.className = b === btn
+              ? 'dial-btn p-2.5 rounded-2xl bg-glass-panel-strong backdrop-blur-md border border-accent-pabo shadow-sm flex flex-col items-center gap-1'
+              : 'dial-btn p-2.5 rounded-2xl bg-glass-panel backdrop-blur-md border border-glass-border flex flex-col items-center gap-1 hover:bg-glass-panel-strong';
+          });
+          syncUI();
+        });
+      });
+
+      document.querySelectorAll('.w-btn').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          wallet = btn.dataset.w;
+          document.querySelectorAll('.w-btn').forEach(function (b) {
+            b.className = b === btn
+              ? 'w-btn p-3 rounded-2xl bg-glass-panel-strong backdrop-blur-md border border-accent-pabo shadow-sm flex flex-col items-start gap-0.5'
+              : 'w-btn p-3 rounded-2xl bg-glass-panel backdrop-blur-md border border-glass-border flex flex-col items-start gap-0.5';
+          });
+          syncUI();
+        });
+      });
+
+      commitBtn.addEventListener('click', function () {
+        if (amount <= 0) return;
+        if (mode === 'pabo') {
+          pabo += amount;
+          wBal[wallet] = Math.max(0, wBal[wallet] - amount);
+          document.getElementById('term-pabo').textContent = '৳' + pabo.toLocaleString('en-US');
+        } else if (mode === 'debo') {
+          debo += amount;
+          document.getElementById('term-debo').textContent = '৳' + debo.toLocaleString('en-US');
+        } else {
+          wBal[wallet] = Math.max(0, wBal[wallet] - amount);
+        }
+        document.getElementById('w-bkash').textContent = '৳' + wBal['bKash'].toLocaleString('en-US');
+        document.getElementById('w-cash').textContent = '৳' + wBal['Hand Cash'].toLocaleString('en-US');
+        document.getElementById('w-nagad').textContent = '৳' + wBal['Nagad'].toLocaleString('en-US');
+        amount = 0;
+        syncUI();
+      });
+    })();
+  </script>
+
+
+</body></html>

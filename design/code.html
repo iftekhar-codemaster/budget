@@ -1,0 +1,230 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Monthly Budget &amp; Safe-to-Spend — HisabMate</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            'glass-bg': '#EEF2F6',
+            'glass-panel': 'rgba(255, 255, 255, 0.68)',
+            'glass-panel-strong': 'rgba(255, 255, 255, 0.86)',
+            'glass-border': 'rgba(255, 255, 255, 0.85)',
+            'glass-hairline': 'rgba(148, 163, 184, 0.25)',
+            'ink-primary': '#1E293B',
+            'ink-secondary': '#475569',
+            'ink-muted': '#475569',
+            'accent-pabo': '#0F766E',
+            'accent-pabo-soft': 'rgba(204, 251, 241, 0.75)',
+            'accent-debo': '#BE123C',
+            'accent-debo-soft': 'rgba(255, 228, 230, 0.75)',
+            'accent-amber': '#B45309',
+            'accent-amber-soft': 'rgba(254, 243, 199, 0.75)',
+          },
+          fontFamily: {
+            'display': ['"Plus Jakarta Sans"', 'sans-serif'],
+            'body': ['"Inter"', 'sans-serif'],
+          },
+          fontSize: {
+            'glass-hero': ['36px', { lineHeight: '42px', letterSpacing: '-0.03em', fontWeight: '600' }],
+            'glass-title': ['17px', { lineHeight: '24px', letterSpacing: '-0.015em', fontWeight: '600' }],
+            'glass-body': ['14px', { lineHeight: '20px', fontWeight: '400' }],
+            'glass-label': ['12px', { lineHeight: '16px', fontWeight: '500' }],
+          },
+        },
+      },
+    };
+  </script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&amp;family=Plus+Jakarta+Sans:wght@500;600;700&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined, .material-symbols-rounded, .material-symbols-sharp, .material-icons { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }
+    .glass-canvas {
+      background-color: #EEF2F6;
+      background-image:
+        radial-gradient(circle at 12% 8%, rgba(204, 251, 241, 0.75) 0%, transparent 45%),
+        radial-gradient(circle at 88% 18%, rgba(224, 231, 255, 0.8) 0%, transparent 45%),
+        radial-gradient(circle at 50% 85%, rgba(241, 245, 249, 0.9) 0%, transparent 55%);
+    }
+  </style>
+</head>
+<body class="glass-canvas text-ink-primary font-body antialiased">
+  <div class="min-h-[884px] w-full max-w-[390px] mx-auto flex flex-col justify-between pb-24" data-stitch-vh="min-h-[884px]===min-h-screen">
+    <!-- Top Frosted HUD (Shell Parity) -->
+    <header class="px-4 pt-5 pb-3 flex flex-col gap-3">
+      <div class="flex items-center justify-between">
+        <div class="flex items-center gap-2.5">
+          <div class="w-8 h-8 rounded-xl bg-glass-panel-strong backdrop-blur-md border border-glass-border flex items-center justify-center text-accent-pabo shadow-sm">
+            <span class="material-symbols-outlined text-[18px]" aria-hidden="true">account_balance_wallet</span>
+          </div>
+          <div class="flex flex-col">
+            <span class="font-display text-glass-title text-ink-primary leading-tight">HisabMate</span>
+            <span class="font-body text-glass-label text-ink-muted">Hall 4 • Offline ready</span>
+          </div>
+        </div>
+
+        <button type="button" aria-label="10:00 PM loan reminder active" class="px-2.5 py-1.5 rounded-full bg-glass-panel backdrop-blur-md border border-glass-border flex items-center gap-1.5 text-ink-secondary font-body text-glass-label shadow-sm">
+          <span class="material-symbols-outlined text-[15px] text-accent-amber" aria-hidden="true">bedtime</span>
+          <span>10:00 PM</span>
+        </button>
+      </div>
+
+      <!-- Asymmetric Glass HUD -->
+      <div class="grid grid-cols-12 gap-2.5 items-stretch">
+        <div class="col-span-6 p-3.5 rounded-2xl bg-glass-panel backdrop-blur-md border border-glass-border shadow-sm flex flex-col justify-between gap-2">
+          <div class="flex items-center justify-between">
+            <span class="font-body text-glass-label text-ink-secondary">Safe today</span>
+            <span class="font-body text-glass-label text-accent-pabo tabular-nums">68%</span>
+          </div>
+          <span class="font-display text-glass-title text-ink-primary tabular-nums">৳320</span>
+          <div class="w-full h-1.5 rounded-full bg-glass-hairline overflow-hidden">
+            <div class="h-full w-[68%] rounded-full bg-accent-pabo"></div>
+          </div>
+        </div>
+
+        <div class="col-span-6 p-3.5 rounded-2xl bg-glass-panel backdrop-blur-md border border-glass-border shadow-sm flex flex-col justify-between gap-1.5">
+          <div class="flex items-center justify-between">
+            <span class="font-body text-glass-label text-ink-secondary">Pabo</span>
+            <span class="font-display text-glass-body font-semibold text-accent-pabo tabular-nums">৳1,450</span>
+          </div>
+          <div class="h-px bg-glass-hairline"></div>
+          <div class="flex items-center justify-between">
+            <span class="font-body text-glass-label text-ink-secondary">Debo</span>
+            <span class="font-display text-glass-body font-semibold text-accent-debo tabular-nums">৳340</span>
+          </div>
+        </div>
+      </div>
+    </header>
+
+    <!-- Main Budget Content -->
+    <main class="px-4 pt-1 flex flex-col gap-3.5 flex-1">
+      <!-- Monthly Spend Overview -->
+      <section aria-label="December budget" class="p-4 rounded-3xl bg-glass-panel-strong backdrop-blur-md border border-glass-border shadow-sm flex flex-col gap-3">
+        <div class="flex items-center justify-between">
+          <span class="font-body text-glass-label text-ink-secondary">December 2026 budget</span>
+          <span class="px-2 py-0.5 rounded-full bg-accent-pabo-soft font-body text-glass-label text-accent-pabo">Loans excluded</span>
+        </div>
+
+        <div class="flex items-center justify-between gap-2">
+          <span class="font-display text-glass-hero text-ink-primary tabular-nums">৳6,800</span>
+          <span class="font-display text-glass-body text-ink-muted tabular-nums">of ৳10,000</span>
+        </div>
+
+        <div class="w-full h-2 rounded-full bg-glass-hairline overflow-hidden">
+          <div class="h-full w-[68%] rounded-full bg-accent-pabo"></div>
+        </div>
+
+        <div class="flex items-center justify-between">
+          <span class="font-body text-glass-label text-ink-muted">৳3,200 left • 10 days</span>
+          <span class="font-body text-glass-label font-medium text-accent-pabo tabular-nums">৳320 / day</span>
+        </div>
+      </section>
+
+      <!-- Category Breakdown (Segmented Bar + Bento Grid) -->
+      <section aria-label="Category breakdown" class="p-4 rounded-3xl bg-glass-panel backdrop-blur-md border border-glass-border shadow-sm flex flex-col gap-3.5">
+        <div class="flex items-center justify-between">
+          <span class="font-display text-glass-body font-semibold text-ink-primary">Category breakdown</span>
+          <span class="font-body text-glass-label text-ink-muted">5 categories</span>
+        </div>
+
+        <!-- Unified Proportional Bar -->
+        <div class="w-full h-2.5 rounded-full bg-glass-hairline overflow-hidden flex gap-0.5">
+          <div class="h-full w-[50%] bg-accent-pabo rounded-l-full"></div>
+          <div class="h-full w-[17%] bg-accent-amber"></div>
+          <div class="h-full w-[14%] bg-ink-primary"></div>
+          <div class="h-full w-[12%] bg-ink-secondary"></div>
+          <div class="h-full w-[7%] bg-accent-debo rounded-r-full"></div>
+        </div>
+
+        <!-- Bento Category Grid -->
+        <div class="grid grid-cols-2 gap-2">
+          <!-- Dominant Category (50%) -->
+          <div class="col-span-2 p-3 rounded-2xl bg-glass-panel-strong border border-glass-border flex items-center justify-between gap-2">
+            <div class="flex items-center gap-2.5">
+              <div class="w-9 h-9 rounded-xl bg-accent-pabo-soft text-accent-pabo flex items-center justify-center shrink-0">
+                <span class="material-symbols-outlined text-[18px]" aria-hidden="true">restaurant</span>
+              </div>
+              <div class="flex flex-col">
+                <span class="font-display text-glass-body font-semibold text-ink-primary">Hostel Mess &amp; Meals</span>
+                <span class="font-body text-glass-label text-ink-muted">50% of monthly spend</span>
+              </div>
+            </div>
+            <span class="font-display text-glass-title text-ink-primary tabular-nums">৳3,420</span>
+          </div>
+
+          <!-- Tea & Tong Snacks -->
+          <div class="p-3 rounded-2xl bg-glass-panel-strong border border-glass-border flex flex-col justify-between gap-2">
+            <div class="flex items-center justify-between">
+              <span class="material-symbols-outlined text-[18px] text-accent-amber" aria-hidden="true">local_cafe</span>
+              <span class="font-body text-glass-label text-accent-amber tabular-nums">17%</span>
+            </div>
+            <div class="flex flex-col">
+              <span class="font-display text-glass-body font-semibold text-ink-primary tabular-nums">৳1,180</span>
+              <span class="font-body text-glass-label text-ink-muted">Tea &amp; Snacks</span>
+            </div>
+          </div>
+
+          <!-- Rickshaw & Bus -->
+          <div class="p-3 rounded-2xl bg-glass-panel-strong border border-glass-border flex flex-col justify-between gap-2">
+            <div class="flex items-center justify-between">
+              <span class="material-symbols-outlined text-[18px] text-ink-primary" aria-hidden="true">directions_bike</span>
+              <span class="font-body text-glass-label text-ink-secondary tabular-nums">14%</span>
+            </div>
+            <div class="flex flex-col">
+              <span class="font-display text-glass-body font-semibold text-ink-primary tabular-nums">৳940</span>
+              <span class="font-body text-glass-label text-ink-muted">Rickshaw &amp; Bus</span>
+            </div>
+          </div>
+
+          <!-- Print, Data & Study -->
+          <div class="p-3 rounded-2xl bg-glass-panel-strong border border-glass-border flex flex-col justify-between gap-2">
+            <div class="flex items-center justify-between">
+              <span class="material-symbols-outlined text-[18px] text-ink-secondary" aria-hidden="true">menu_book</span>
+              <span class="font-body text-glass-label text-ink-secondary tabular-nums">12%</span>
+            </div>
+            <div class="flex flex-col">
+              <span class="font-display text-glass-body font-semibold text-ink-primary tabular-nums">৳820</span>
+              <span class="font-body text-glass-label text-ink-muted">Print &amp; Data</span>
+            </div>
+          </div>
+
+          <!-- bKash / Nagad Fees -->
+          <div class="p-3 rounded-2xl bg-glass-panel-strong border border-glass-border flex flex-col justify-between gap-2">
+            <div class="flex items-center justify-between">
+              <span class="material-symbols-outlined text-[18px] text-accent-debo" aria-hidden="true">percent</span>
+              <span class="font-body text-glass-label text-accent-debo tabular-nums">7%</span>
+            </div>
+            <div class="flex flex-col">
+              <span class="font-display text-glass-body font-semibold text-accent-debo tabular-nums">৳440</span>
+              <span class="font-body text-glass-label text-ink-muted">Cash-out Fees</span>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <!-- Floating Frosted Pill Navigation (Shell Parity) -->
+    <nav aria-label="Main navigation" class="fixed bottom-4 left-1/2 -translate-x-1/2 w-[358px] z-20 px-2 py-2 rounded-3xl bg-glass-panel-strong backdrop-blur-lg border border-glass-border shadow-md grid grid-cols-4 gap-1">
+      <a href="../home-concept-terminal/NightCanteenTerminal.html" class="py-1.5 rounded-2xl text-ink-secondary flex flex-col items-center gap-0.5 hover:text-ink-primary">
+        <span class="material-symbols-outlined text-[20px]" aria-hidden="true">dialpad</span>
+        <span class="font-body text-glass-label">Quick log</span>
+      </a>
+      <a href="../ledger-terminal/PaboDeboLedger.html" class="py-1.5 rounded-2xl text-ink-secondary flex flex-col items-center gap-0.5 hover:text-ink-primary">
+        <span class="material-symbols-outlined text-[20px]" aria-hidden="true">swap_horiz</span>
+        <span class="font-body text-glass-label">Ledger</span>
+      </a>
+      <a href="../wallets-terminal/WalletsAndTransfers.html" class="py-1.5 rounded-2xl text-ink-secondary flex flex-col items-center gap-0.5 hover:text-ink-primary">
+        <span class="material-symbols-outlined text-[20px]" aria-hidden="true">account_balance_wallet</span>
+        <span class="font-body text-glass-label">Wallets</span>
+      </a>
+      <a href="../budget-terminal/MonthlyBudget.html" aria-current="page" class="py-1.5 rounded-2xl bg-accent-pabo-soft text-accent-pabo flex flex-col items-center gap-0.5">
+        <span class="material-symbols-outlined text-[20px]" aria-hidden="true">donut_small</span>
+        <span class="font-body text-glass-label">Budget</span>
+      </a>
+    </nav>
+  </div>
+
+
+</body></html>
