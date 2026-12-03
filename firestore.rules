@@ -1,0 +1,96 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(uid) {
+      return isSignedIn() && request.auth.uid == uid;
+    }
+
+    function isParticipant(participantIds) {
+      return isSignedIn()
+        && participantIds is list
+        && participantIds.size() == 2
+        && request.auth.uid in participantIds;
+    }
+
+    // Public-within-app directory for linking hostel friends via ShortCode, QR, or Phone.
+    // Never store wallet balances, budgets, or private expenses here.
+    match /user_directory/{uid} {
+      allow read: if isSignedIn();
+      allow create, update: if isOwner(uid)
+        && request.resource.data.uid == uid
+        && request.resource.data.displayName is string
+        && request.resource.data.displayName.size() > 0
+        && request.resource.data.displayName.size() <= 60
+        && request.resource.data.shortCode is string
+        && request.resource.data.shortCode.size() >= 6
+        && request.resource.data.shortCode.size() <= 10;
+      allow delete: if false;
+    }
+
+    // Strictly private per-user space: settings, wallets (Cash/bKash/Nagad),
+    // personal expenses, monthly budgets, contact list, and offline-contact loans.
+    match /users/{uid} {
+      allow read, write: if isOwner(uid);
+
+      match /wallets/{walletId} {
+        allow read, write: if isOwner(uid);
+      }
+
+      match /transactions/{txId} {
+        allow read, write: if isOwner(uid);
+      }
+
+      match /budgets/{cycleKey} {
+        allow read, write: if isOwner(uid);
+      }
+
+      match /contacts/{contactId} {
+        allow read, write: if isOwner(uid);
+      }
+
+      match /local_loans/{loanId} {
+        allow read, write: if isOwner(uid);
+      }
+    }
+
+    // 1-on-1 linked friendship metadata (deterministic id: sorted uidA_uidB).
+    match /connections/{connectionId} {
+      allow read: if isParticipant(resource.data.participantIds);
+      allow create: if isParticipant(request.resource.data.participantIds)
+        && request.resource.data.participantIds[0] != request.resource.data.participantIds[1];
+      allow update: if isParticipant(resource.data.participantIds)
+        && request.resource.data.participantIds == resource.data.participantIds;
+      allow delete: if false;
+    }
+
+    // Instant two-way synced 1-on-1 micro-loans & repayments (Spark free-tier safe).
+    // Uses soft-delete (isDeleted = true) and dispute flags instead of hard deletes
+    // so neither roommate can silently erase shared financial history.
+    match /shared_loans/{loanId} {
+      allow read: if isParticipant(resource.data.participantIds);
+
+      allow create: if isParticipant(request.resource.data.participantIds)
+        && request.resource.data.createdByUid == request.auth.uid
+        && request.resource.data.lenderUid in request.resource.data.participantIds
+        && request.resource.data.borrowerUid in request.resource.data.participantIds
+        && request.resource.data.lenderUid != request.resource.data.borrowerUid
+        && request.resource.data.amountPaisa is int
+        && request.resource.data.amountPaisa > 0
+        && request.resource.data.entryType in ['loan', 'repayment', 'settlement'];
+
+      allow update: if isParticipant(resource.data.participantIds)
+        && request.resource.data.participantIds == resource.data.participantIds
+        && request.resource.data.createdByUid == resource.data.createdByUid
+        && request.resource.data.amountPaisa is int
+        && request.resource.data.amountPaisa > 0;
+
+      allow delete: if false;
+    }
+  }
+}

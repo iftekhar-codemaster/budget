@@ -1,0 +1,66 @@
+# AGENTS.md — HisabMate Multi-Agent Engineering Constitution
+
+Welcome, Agent (**Carbon**, **Neon**, or peer coding agent). Read this file completely before modifying any code in this repository.
+
+## 1. Product Mission
+**HisabMate** solves a classic hostel student problem:
+> Roommates and hostel friends borrow small amounts (`৳40` for tea/tong, `৳50` for rickshaw/photocopy) and everyone forgets because each loan is tiny — yet **10 small loans = `৳500`**.
+
+HisabMate tracks **1-on-1 micro-loans (`Pabo` / `Debo`)**, **multi-wallet balances (`Hand Cash`, `bKash`, `Nagad`, Custom)**, and **monthly hostel budgets ("Safe to Spend Today" + category breakdown)** in one ultra-fast offline-first Flutter app backed by the **100% Free Firebase Spark Tier**.
+
+---
+
+## 2. Seven Non-Negotiable Laws (Read Carefully!)
+
+1. **ZERO Code Generation & Flutter 3.50 `material_ui` Import Law**
+   - Do **NOT** add `build_runner`, `freezed`, `json_serializable`, or `riverpod_generator`.
+   - **CRITICAL FLUTTER 3.50 SDK RULE**: Always import `package:material_ui/material_ui.dart` instead of `package:flutter/material.dart` (which is deprecated in Flutter 3.47+ / 3.50).
+   - All models in `lib/domain/models/` are pure immutable Dart classes with `copyWith`, `toMap`, and `fromMap`.
+   - Use standard **Riverpod 3.x** (`Provider`, `StreamProvider`, `Notifier`, `NotifierProvider`) and Dart 3 pattern matching (`switch (asyncVal) { AsyncData(:final value) => value, _ => const <MyType>[] }`). Always annotate empty fallback lists explicitly (`const <MyType>[]`, never `const []`) and never use deprecated `.valueOrNull` or legacy `StateProvider`.
+
+2. **Exact Integer `paisa` Money Law (No Floating-Point Money)**
+   - Never store BDT amounts as `double` in models, state, or Firestore.
+   - Store all amounts as integer **`paisa`** (`৳1 = 100 paisa`, so `৳50 = 5000`, `৳18.50 = 1850`).
+   - Always parse & format through [`Money`](lib/core/utils/money.dart) (`Money.fromTaka`, `Money.tryParseInputToPaisa`, `Money.format`).
+
+3. **Smart Wallet Coupling Law (Loans != Personal Budget Spending)**
+   - Lending `৳50` from `bKash` immediately deducts `5000` paisa from `bKash` (`Available Money` goes down) and adds `+5000` paisa to `Pabo` (`Receivable`), **WITHOUT** increasing `Monthly Budget Spent` (`countsTowardBudget: false`).
+   - Repayments can settle into **any** wallet (e.g., lent via `bKash`, repaid into `Hand Cash`).
+   - Only `TransactionType.expense`, `TransactionType.transferFee` (e.g., bKash Cash-Out fee), and `TransactionType.badDebtWriteOff` set `countsTowardBudget: true`.
+   - When a synced roommate creates a `/shared_loans` entry, the other roommate's debt (`Pabo`/`Debo`) updates **immediately**, while `counterpartyResolution: 'pending'` prompts them with a 1-tap choice:
+     - `walletApplied` (adjust my Cash/bKash wallet, `countsTowardBudget: false`)
+     - `expenseLogged` (friend paid a bill like Tong tea for me -> log personal expense `countsTowardBudget: true`, leave wallet untouched)
+     - `dismissed` (keep debt record only)
+
+4. **100% Free Firebase Spark Tier Law**
+   - **NO Cloud Functions** and **NO Firebase Phone SMS OTP** (both require paid Blaze billing).
+   - Auth uses **Google Sign-In** + **Email/Password** (+ Hostel Demo Mode fallback when Firebase keys aren't attached yet).
+   - Two-way sync uses `/shared_loans` (`participantIds: [uidA, uidB]`), `/connections/{uidA_uidB}`, and `/user_directory/{uid}`, protected by [`firestore.rules`](firestore.rules).
+
+5. **Strictly 1-on-1 Contacts Scope (No Bloat)**
+   - Support **Synced 1-on-1 App Friends** (`linkedUid != null`) AND **Offline Local Contacts** (`linkedUid == null`, e.g., "Tong Mama").
+   - Do **NOT** build room groups, multi-person bill splitting, or hostel mess/meal-rate calculators.
+
+6. **Strict File Ownership for Parallel Agents**
+   - Each task in [`docs/tasks/`](docs/tasks/) specifies **Exact Owned Paths** and **Read-Only Paths**.
+   - Never modify `lib/domain/` or another feature's folder unless your task file explicitly authorizes it. Always compute balances via [`LedgerCalculator`](lib/domain/services/ledger_calculator.dart).
+
+7. **Mandatory Verification Gate**
+   - Before finishing your task, run:
+     ```bash
+     flutter analyze && flutter test
+     ```
+   - Both commands **MUST** exit `0` with zero warnings/infos and 100% passing tests (add unit/widget tests in your task's own test file `test/features/<feature>_test.dart`).
+
+---
+
+## 3. Repository Map
+- `lib/core/` — `Money`, `IdGenerator`, `ReceiptFormatter`, `AppColors`, `AppTheme`, `DefaultCategories`, `QuickPresets`, `GoRouter`.
+- `lib/domain/` — Pure-Dart enums, immutable models, repository interfaces, and `LedgerCalculator` engine.
+- `lib/data/mock/` — Seeded 6-roommate hostel dataset & reactive `InMemoryHostelStore` (powers Demo Mode & fast widget tests).
+- `lib/data/firebase/` — Live Firestore & Firebase Auth implementations (**`TASK_01`**).
+- `lib/data/providers/` — Riverpod DI & reactive computed providers.
+- `lib/features/` — Isolated vertical UI slices (`dashboard`, `lending`, `wallets`, `budget`, `auth`, `shell`).
+- `docs/ARCHITECTURE.md` — Deep technical & Firestore schema reference.
+- `docs/AGENT_ORCHESTRATION.md` — Parallel wave dispatch guide for Carbon & Neon.
+- `docs/tasks/` — Atomic task specs (`TASK_01` .. `TASK_06`).
