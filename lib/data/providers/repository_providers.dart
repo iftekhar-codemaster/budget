@@ -33,7 +33,7 @@ final appEnvironmentProvider = Provider<AppEnvironment>((ref) {
 /// Controls Light / Dark / System theme mode across the app.
 class ThemeModeNotifier extends Notifier<ThemeMode> {
   @override
-  ThemeMode build() => ThemeMode.dark;
+  ThemeMode build() => ThemeMode.light;
 
   void setThemeMode(ThemeMode mode) => state = mode;
 

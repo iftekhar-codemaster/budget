@@ -4,10 +4,9 @@ import '../../../../core/theme/app_colors.dart';
 import '../../../../core/utils/money.dart';
 import '../../../../domain/models/wallet.dart';
 
-/// Branded fintech card for `Hand Cash`, `bKash`, `Nagad`, or a Custom Wallet.
-///
-/// Preserves bare `Text(wallet.name)` exclusively as the card title so widget
-/// tests asserting `find.text('bKash')` / `find.text('Hand Cash')` match once.
+/// Clean Material You wallet card with soft circular brand icon badge,
+/// crisp tabular balance, and minimal action buttons (`+ Expense`,
+/// `+ Allowance`, `Transfer`).
 class WalletBrandCard extends StatelessWidget {
   const WalletBrandCard({
     super.key,
@@ -25,30 +24,15 @@ class WalletBrandCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final isDark = theme.brightness == Brightness.dark;
+    final brightness = theme.brightness;
+    final isDark = brightness == Brightness.dark;
     final brandColor = wallet.color;
-    final surfaceBase = isDark ? AppColors.darkCard : AppColors.lightSurface;
+    final paboColor = AppColors.paboFor(brightness);
+    final deboColor = AppColors.deboFor(brightness);
+    final surfaceContainer = AppColors.surfaceContainerFor(brightness);
 
     return Card(
-      clipBehavior: Clip.antiAlias,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(20),
-        side: BorderSide(
-          color: brandColor.withAlpha(isDark ? 105 : 90),
-          width: 1.1,
-        ),
-      ),
-      child: Container(
-        decoration: BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-            colors: [
-              brandColor.withAlpha(isDark ? 38 : 22),
-              surfaceBase,
-            ],
-          ),
-        ),
+      child: Padding(
         padding: const EdgeInsets.all(16),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -60,13 +44,10 @@ class WalletBrandCard extends StatelessWidget {
                   width: 44,
                   height: 44,
                   decoration: BoxDecoration(
-                    color: brandColor.withAlpha(isDark ? 42 : 28),
-                    borderRadius: BorderRadius.circular(14),
-                    border: Border.all(
-                      color: brandColor.withAlpha(isDark ? 70 : 50),
-                    ),
+                    color: brandColor.withAlpha(isDark ? 44 : 26),
+                    shape: BoxShape.circle,
                   ),
-                  child: Icon(wallet.type.icon, color: brandColor, size: 22),
+                  child: Icon(wallet.type.icon, color: brandColor, size: 21),
                 ),
                 const SizedBox(width: 12),
                 Expanded(
@@ -83,7 +64,7 @@ class WalletBrandCard extends StatelessWidget {
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: theme.textTheme.titleMedium?.copyWith(
-                              fontWeight: FontWeight.w800,
+                              fontWeight: FontWeight.w700,
                             ),
                           ),
                           if (wallet.isDefault)
@@ -93,13 +74,17 @@ class WalletBrandCard extends StatelessWidget {
                                 vertical: 2,
                               ),
                               decoration: BoxDecoration(
-                                color: brandColor.withAlpha(isDark ? 36 : 24),
+                                color: AppColors.primaryContainerFor(
+                                  brightness,
+                                ),
                                 borderRadius: BorderRadius.circular(999),
                               ),
                               child: Text(
                                 'Default',
                                 style: theme.textTheme.labelSmall?.copyWith(
-                                  color: brandColor,
+                                  color: AppColors.onPrimaryContainerFor(
+                                    brightness,
+                                  ),
                                   fontWeight: FontWeight.w700,
                                 ),
                               ),
@@ -130,9 +115,9 @@ class WalletBrandCard extends StatelessWidget {
                       Money.format(wallet.balancePaisa),
                       style: theme.textTheme.titleLarge?.copyWith(
                         fontWeight: FontWeight.w800,
-                        fontFeatures: const [FontFeature.tabularFigures()],
+                        fontFeatures: AppColors.tabularFigures,
                         color: wallet.balancePaisa < 0
-                            ? AppColors.deboCoral
+                            ? deboColor
                             : theme.colorScheme.onSurface,
                       ),
                     ),
@@ -145,51 +130,58 @@ class WalletBrandCard extends StatelessWidget {
               spacing: 8,
               runSpacing: 8,
               children: [
-                OutlinedButton.icon(
+                TextButton.icon(
                   onPressed: onAddExpense,
-                  style: OutlinedButton.styleFrom(
-                    foregroundColor: AppColors.deboCoral,
-                    side: BorderSide(color: AppColors.deboCoral.withAlpha(90)),
+                  style: TextButton.styleFrom(
+                    backgroundColor: surfaceContainer,
+                    foregroundColor: deboColor,
                     visualDensity: VisualDensity.compact,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(999),
+                    ),
                     padding: const EdgeInsets.symmetric(
-                      horizontal: 10,
+                      horizontal: 12,
                       vertical: 8,
                     ),
                   ),
-                  icon: const Icon(Icons.remove_circle_outline_rounded, size: 16),
+                  icon: const Icon(Icons.remove_circle_outline, size: 15),
                   label: const Text('+ Expense'),
                 ),
-                OutlinedButton.icon(
+                TextButton.icon(
                   onPressed: onAddIncome,
-                  style: OutlinedButton.styleFrom(
-                    foregroundColor: AppColors.paboGreen,
-                    side: BorderSide(color: AppColors.paboGreen.withAlpha(90)),
+                  style: TextButton.styleFrom(
+                    backgroundColor: AppColors.primaryContainerFor(brightness),
+                    foregroundColor: AppColors.onPrimaryContainerFor(
+                      brightness,
+                    ),
                     visualDensity: VisualDensity.compact,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(999),
+                    ),
                     padding: const EdgeInsets.symmetric(
-                      horizontal: 10,
+                      horizontal: 12,
                       vertical: 8,
                     ),
                   ),
-                  icon: const Icon(Icons.add_circle_outline_rounded, size: 16),
+                  icon: const Icon(Icons.add_circle_outline, size: 15),
                   label: const Text('+ Allowance'),
                 ),
-                FilledButton.tonalIcon(
+                TextButton.icon(
                   onPressed: onTransfer,
-                  style: FilledButton.styleFrom(
-                    backgroundColor: brandColor.withAlpha(isDark ? 36 : 26),
-                    foregroundColor: isDark ? brandColor : theme.colorScheme.onSurface,
+                  style: TextButton.styleFrom(
+                    backgroundColor: surfaceContainer,
+                    foregroundColor: paboColor,
                     visualDensity: VisualDensity.compact,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(999),
+                    ),
                     padding: const EdgeInsets.symmetric(
-                      horizontal: 10,
+                      horizontal: 12,
                       vertical: 8,
                     ),
                   ),
-                  icon: Icon(
-                    Icons.currency_exchange_rounded,
-                    size: 16,
-                    color: brandColor,
-                  ),
-                  label: const Text('Cash-Out / Transfer'),
+                  icon: const Icon(Icons.swap_horiz_rounded, size: 15),
+                  label: const Text('Transfer'),
                 ),
               ],
             ),

@@ -16,7 +16,9 @@ import '../../../domain/models/wallet_transaction.dart';
 import 'widgets/net_worth_hero_card.dart';
 import 'widgets/two_tap_roommate_bar.dart';
 
-/// Home Overview, 2-Tap Hostel Micro-Lending Strip, & Recent Activity Feed.
+/// Home Overview — Calm Material You Botanical Fintech layout (Budget Manager
+/// Pro aesthetic): Emerald balance hero, 4 quick actions, 2-Tap Instant Lend,
+/// grouped Roommate Balances, Recent Activity list, and 7-day spending bars.
 class DashboardScreen extends ConsumerWidget {
   const DashboardScreen({super.key});
 
@@ -24,14 +26,22 @@ class DashboardScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final env = ref.watch(appEnvironmentProvider);
     final debtSummary = ref.watch(debtSummaryProvider);
-    final budgetStatus = ref.watch(budgetStatusProvider);
     final uid = ref.watch(activeUidProvider);
+    final currentUser = switch (ref.watch(currentUserProvider)) {
+      AsyncData(:final value) => value,
+      _ => null,
+    };
     final theme = Theme.of(context);
     final brightness = theme.brightness;
     final paboColor = AppColors.paboFor(brightness);
     final deboColor = AppColors.deboFor(brightness);
-    final warningColor = AppColors.warningFor(brightness);
     final accentColor = AppColors.accentFor(brightness);
+    final hairline = AppColors.hairlineFor(brightness);
+    final surfaceContainer = AppColors.surfaceContainerFor(brightness);
+    final primaryContainer = AppColors.primaryContainerFor(brightness);
+    final onPrimaryContainer = AppColors.onPrimaryContainerFor(brightness);
+    final secondaryContainer = AppColors.secondaryContainerFor(brightness);
+    final onSecondaryContainer = AppColors.onSecondaryContainerFor(brightness);
 
     final contacts = switch (ref.watch(contactsStreamProvider)) {
       AsyncData(:final value) => value,
@@ -59,24 +69,29 @@ class DashboardScreen extends ConsumerWidget {
       brightness: brightness,
     );
     final topSummaries = debtSummary.contactSummaries.take(5).toList();
+    final userInitials = _initialsFor(currentUser?.displayName ?? 'HM');
 
     return Scaffold(
       appBar: AppBar(
+        titleSpacing: 16,
         title: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
             Container(
-              width: 30,
-              height: 30,
+              width: 36,
+              height: 36,
               decoration: BoxDecoration(
-                color: accentColor.withAlpha(24),
-                borderRadius: BorderRadius.circular(10),
-                border: Border.all(color: accentColor.withAlpha(70)),
+                color: primaryContainer,
+                shape: BoxShape.circle,
               ),
-              child: Icon(
-                Icons.account_balance_wallet_rounded,
-                size: 17,
-                color: accentColor,
+              alignment: Alignment.center,
+              child: Text(
+                userInitials,
+                style: TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w800,
+                  color: onPrimaryContainer,
+                ),
               ),
             ),
             const SizedBox(width: 10),
@@ -92,16 +107,15 @@ class DashboardScreen extends ConsumerWidget {
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                 decoration: BoxDecoration(
-                  color: warningColor.withAlpha(30),
-                  borderRadius: BorderRadius.circular(8),
-                  border: Border.all(color: warningColor.withAlpha(90)),
+                  color: secondaryContainer,
+                  borderRadius: BorderRadius.circular(999),
                 ),
                 child: Text(
                   'DEMO',
                   style: TextStyle(
-                    fontSize: 11,
+                    fontSize: 10.5,
                     fontWeight: FontWeight.w700,
-                    color: warningColor,
+                    color: onSecondaryContainer,
                   ),
                 ),
               ),
@@ -109,27 +123,27 @@ class DashboardScreen extends ConsumerWidget {
           ],
         ),
         actions: [
-          IconButton(
+          _HeaderIconCircle(
             tooltip: 'Toggle Theme',
+            icon: brightness == Brightness.dark
+                ? Icons.light_mode_outlined
+                : Icons.dark_mode_outlined,
             onPressed: () =>
                 ref.read(themeModeProvider.notifier).toggleLightDark(),
-            icon: Icon(
-              brightness == Brightness.dark
-                  ? Icons.light_mode_rounded
-                  : Icons.dark_mode_rounded,
-            ),
           ),
-          IconButton(
+          const SizedBox(width: 8),
+          _HeaderIconCircle(
             tooltip: 'Profile, QR & Nightly Reminder',
+            icon: Icons.qr_code_2_rounded,
             onPressed: () => context.push('/settings'),
-            icon: const Icon(Icons.qr_code_2_rounded),
           ),
+          const SizedBox(width: 16),
         ],
       ),
       body: LayoutBuilder(
         builder: (context, constraints) {
           final isWide = constraints.maxWidth >= 700;
-          final maxContentWidth = isWide ? 820.0 : 600.0;
+          final maxContentWidth = isWide ? 840.0 : 600.0;
           final horizontalPadding = math.max(
             16.0,
             (constraints.maxWidth - maxContentWidth) / 2,
@@ -140,64 +154,132 @@ class DashboardScreen extends ConsumerWidget {
             children: [
               _SectionHeader(
                 title: 'Active Roommate Balances',
-                count: topSummaries.length,
+                actionLabel: 'See all',
+                onAction: () => context.go('/lending'),
               ),
-              const SizedBox(height: 8),
-              for (final item in topSummaries)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 8),
-                  child: Card(
-                    child: ListTile(
-                      contentPadding: const EdgeInsets.symmetric(
-                        horizontal: 14,
-                        vertical: 2,
-                      ),
-                      onTap: () =>
-                          context.push('/lending/contact/${item.contact.id}'),
-                      leading: CircleAvatar(
-                        backgroundColor: (item.isSettled
-                                ? accentColor
-                                : (item.isPabo ? paboColor : deboColor))
-                            .withAlpha(28),
-                        child: Text(
-                          item.contact.initials,
-                          style: TextStyle(
-                            fontSize: 12,
-                            fontWeight: FontWeight.w700,
-                            color: item.isSettled
-                                ? accentColor
-                                : (item.isPabo ? paboColor : deboColor),
-                          ),
+              const SizedBox(height: 10),
+              Card(
+                clipBehavior: Clip.antiAlias,
+                child: Column(
+                  children: [
+                    for (var i = 0; i < topSummaries.length; i++) ...[
+                      if (i > 0)
+                        Divider(
+                          height: 1,
+                          thickness: 1,
+                          indent: 16,
+                          endIndent: 16,
+                          color: hairline,
                         ),
-                      ),
-                      title: Text(
-                        item.contact.displayName,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(fontWeight: FontWeight.w600),
-                      ),
-                      subtitle: Text(
-                        item.contact.isSyncedAppUser
-                            ? 'Synced • ${item.activeEntryCount} entries'
-                            : 'Offline Contact • ${item.activeEntryCount} entries',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                      trailing: Text(
-                        item.isSettled
-                            ? 'Settled'
-                            : '${item.isPabo ? "Pabo " : "Debo "}${Money.format(item.absBalancePaisa)}',
-                        style: TextStyle(
-                          fontWeight: FontWeight.w700,
-                          fontFeatures: AppColors.tabularFigures,
-                          color: item.isSettled
+                      Builder(
+                        builder: (context) {
+                          final item = topSummaries[i];
+                          final avatarBg = item.isSettled
+                              ? surfaceContainer
+                              : (item.isPabo
+                                  ? primaryContainer
+                                  : secondaryContainer);
+                          final avatarFg = item.isSettled
                               ? theme.colorScheme.onSurfaceVariant
-                              : (item.isPabo ? paboColor : deboColor),
-                        ),
+                              : (item.isPabo
+                                  ? onPrimaryContainer
+                                  : onSecondaryContainer);
+                          return InkWell(
+                            onTap: () => context.push(
+                              '/lending/contact/${item.contact.id}',
+                            ),
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 16,
+                                vertical: 13,
+                              ),
+                              child: Row(
+                                children: [
+                                  Container(
+                                    width: 42,
+                                    height: 42,
+                                    decoration: BoxDecoration(
+                                      color: avatarBg,
+                                      shape: BoxShape.circle,
+                                    ),
+                                    alignment: Alignment.center,
+                                    child: Text(
+                                      item.contact.initials,
+                                      style: TextStyle(
+                                        fontSize: 13,
+                                        fontWeight: FontWeight.w700,
+                                        color: avatarFg,
+                                      ),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 12),
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        Text(
+                                          item.contact.displayName,
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: const TextStyle(
+                                            fontSize: 14,
+                                            fontWeight: FontWeight.w600,
+                                          ),
+                                        ),
+                                        const SizedBox(height: 2),
+                                        Text(
+                                          item.contact.isSyncedAppUser
+                                              ? 'Synced · ${item.activeEntryCount} entries'
+                                              : 'Offline Contact · ${item.activeEntryCount} entries',
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: theme.textTheme.bodySmall
+                                              ?.copyWith(
+                                                color: theme.colorScheme
+                                                    .onSurfaceVariant,
+                                              ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                  const SizedBox(width: 10),
+                                  ConstrainedBox(
+                                    constraints: const BoxConstraints(
+                                      maxWidth: 112,
+                                    ),
+                                    child: FittedBox(
+                                      fit: BoxFit.scaleDown,
+                                      alignment: Alignment.centerRight,
+                                      child: Text(
+                                        item.isSettled
+                                            ? 'Settled'
+                                            : '${item.isPabo ? "Pabo " : "Debo "}${Money.format(item.absBalancePaisa)}',
+                                        style: TextStyle(
+                                          fontSize: 13.5,
+                                          fontWeight: FontWeight.w700,
+                                          fontFeatures:
+                                              AppColors.tabularFigures,
+                                          color: item.isSettled
+                                              ? theme.colorScheme
+                                                  .onSurfaceVariant
+                                              : (item.isPabo
+                                                  ? paboColor
+                                                  : deboColor),
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          );
+                        },
                       ),
-                    ),
-                  ),
+                    ],
+                  ],
                 ),
+              ),
             ],
           );
 
@@ -208,93 +290,91 @@ class DashboardScreen extends ConsumerWidget {
                   children: [
                     _SectionHeader(
                       title: 'Recent Hostel Activity',
-                      count: activityFeed.length,
+                      actionLabel: 'View all',
+                      onAction: () => context.go('/wallets'),
                     ),
-                    const SizedBox(height: 8),
-                    for (final activity in activityFeed)
-                      Padding(
-                        padding: const EdgeInsets.only(bottom: 8),
-                        child: _ActivityRowCard(item: activity),
+                    const SizedBox(height: 10),
+                    Card(
+                      clipBehavior: Clip.antiAlias,
+                      child: Column(
+                        children: [
+                          for (var i = 0; i < activityFeed.length; i++) ...[
+                            if (i > 0)
+                              Divider(
+                                height: 1,
+                                thickness: 1,
+                                indent: 16,
+                                endIndent: 16,
+                                color: hairline,
+                              ),
+                            _ActivityRow(item: activityFeed[i]),
+                          ],
+                        ],
                       ),
+                    ),
                   ],
                 );
 
           return ListView(
             padding: EdgeInsets.fromLTRB(
               horizontalPadding,
-              6,
+              8,
               horizontalPadding,
-              104,
+              108,
             ),
             children: [
               const NetWorthHeroCard(),
-              const SizedBox(height: 8),
-
-              if (budgetStatus != null) ...[
-                Card(
-                  child: ListTile(
-                    dense: true,
-                    visualDensity: VisualDensity.compact,
-                    contentPadding: const EdgeInsets.symmetric(
-                      horizontal: 14,
-                      vertical: 0,
-                    ),
-                    leading: CircleAvatar(
-                      backgroundColor: accentColor.withAlpha(28),
-                      child: Icon(
-                        Icons.shield_outlined,
-                        color: accentColor,
-                        size: 20,
-                      ),
-                    ),
-                    title: Text(
-                      'Safe to Spend Today: ${Money.format(budgetStatus.safeToSpendTodayPaisa)}',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        fontWeight: FontWeight.w700,
-                        fontFeatures: AppColors.tabularFigures,
-                      ),
-                    ),
-                    subtitle: Text(
-                      'Monthly Spent: ${Money.format(budgetStatus.spentThisCyclePaisa)} / ${Money.format(budgetStatus.plan.totalLimitPaisa)} (${budgetStatus.remainingDaysInCycle}d left)',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        fontFeatures: AppColors.tabularFigures,
-                      ),
-                    ),
-                    trailing: const Icon(Icons.chevron_right_rounded),
-                    onTap: () => context.go('/budget'),
-                  ),
-                ),
-                const SizedBox(height: 8),
-              ],
+              const SizedBox(height: 10),
 
               const TwoTapRoommateBar(),
-              const SizedBox(height: 12),
+              const SizedBox(height: 16),
 
               if (isWide && activityFeed.isNotEmpty)
                 Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Expanded(child: balancesSection),
-                    const SizedBox(width: 14),
+                    const SizedBox(width: 16),
                     Expanded(child: activitySection),
                   ],
                 )
               else ...[
                 balancesSection,
                 if (activityFeed.isNotEmpty) ...[
-                  const SizedBox(height: 10),
+                  const SizedBox(height: 18),
                   activitySection,
                 ],
               ],
+              const SizedBox(height: 16),
+
+              // Material You 4-circle Quick Actions bar
+              _QuickActionStrip(
+                onKhata: () => context.go('/lending'),
+                onTransfer: () => context.go('/wallets'),
+                onScanQr: () => context.push('/settings/scan-qr'),
+                onSpending: () => context.go('/budget'),
+                accentColor: accentColor,
+              ),
+              const SizedBox(height: 16),
+              _WeeklySpendingCard(transactions: transactions),
             ],
           );
         },
       ),
     );
+  }
+
+  static String _initialsFor(String name) {
+    final parts = name
+        .trim()
+        .split(RegExp(r'\s+'))
+        .where((p) => p.isNotEmpty)
+        .toList();
+    if (parts.isEmpty) return 'HM';
+    if (parts.length == 1) {
+      return parts.first.substring(0, math.min(2, parts.first.length)).toUpperCase();
+    }
+    return '${parts.first[0]}${parts[1][0]}'.toUpperCase();
   }
 
   List<_UnifiedActivityItem> _buildUnifiedFeed({
@@ -306,9 +386,13 @@ class DashboardScreen extends ConsumerWidget {
     required Brightness brightness,
   }) {
     final paboColor = AppColors.paboFor(brightness);
-    final deboColor = AppColors.deboFor(brightness);
-    final warningColor = AppColors.warningFor(brightness);
-    final accentColor = AppColors.accentFor(brightness);
+    final surfaceContainer = AppColors.surfaceContainerFor(brightness);
+    final primaryContainer = AppColors.primaryContainerFor(brightness);
+    final onPrimaryContainer = AppColors.onPrimaryContainerFor(brightness);
+    final secondaryContainer = AppColors.secondaryContainerFor(brightness);
+    final onSecondaryContainer = AppColors.onSecondaryContainerFor(brightness);
+    final tertiaryContainer = AppColors.tertiaryContainerFor(brightness);
+    final onTertiaryContainer = AppColors.onTertiaryContainerFor(brightness);
 
     final contactById = {for (final c in contacts) c.id: c};
     final contactByConn = {
@@ -335,16 +419,10 @@ class DashboardScreen extends ConsumerWidget {
       final isRepayment = entry.entryType == LoanEntryType.repayment ||
           entry.entryType == LoanEntryType.settlement;
 
-      final badgeLabel = switch (entry.entryType) {
-        LoanEntryType.loan => isPositivePabo ? 'Pabo Loan' : 'Debo Loan',
-        LoanEntryType.repayment => 'Repayment',
-        LoanEntryType.settlement => 'Settled',
-      };
-
       final title = entry.note.trim().isNotEmpty
           ? entry.note.trim()
           : (isRepayment
-              ? '$badgeLabel • $contactName'
+              ? '${entry.entryType.label} · $contactName'
               : (isPositivePabo
                   ? 'Lent to $contactName'
                   : 'Borrowed from $contactName'));
@@ -360,10 +438,13 @@ class DashboardScreen extends ConsumerWidget {
           occurredAt: entry.occurredAt,
           createdAt: entry.createdAt,
           title: title,
-          subtitle: subtitleParts.join(' • '),
-          badgeLabel: badgeLabel,
-          amountText: Money.format(entry.amountPaisa),
-          color: isPositivePabo ? paboColor : deboColor,
+          subtitle: subtitleParts.join(' · '),
+          amountText:
+              '${isPositivePabo ? "+" : "-"}${Money.format(entry.amountPaisa)}',
+          isPositive: isPositivePabo,
+          positiveColor: paboColor,
+          iconBg: isPositivePabo ? primaryContainer : secondaryContainer,
+          iconFg: isPositivePabo ? onPrimaryContainer : onSecondaryContainer,
           icon: isRepayment
               ? Icons.handshake_outlined
               : (isPositivePabo
@@ -374,8 +455,6 @@ class DashboardScreen extends ConsumerWidget {
     }
 
     for (final tx in transactions) {
-      // Avoid duplicating loan/repayment rows already shown from `loanEntries`,
-      // while keeping friend-paid personal expenses (`countsTowardBudget`).
       if (tx.linkedLoanEntryId != null && !tx.countsTowardBudget) {
         continue;
       }
@@ -383,51 +462,57 @@ class DashboardScreen extends ConsumerWidget {
       final walletName = walletById[tx.walletId]?.name ?? 'Wallet';
       final category = DefaultCategories.byId(tx.categoryId);
 
-      final (badge, color, icon, amountPrefix) = switch (tx.type) {
+      final (iconBg, iconFg, icon, amountPrefix, isPositive) = switch (tx.type) {
         TransactionType.expense => (
-            'Expense',
-            deboColor,
+            surfaceContainer,
+            null,
             category.icon,
             '-',
+            false,
           ),
         TransactionType.transferFee => (
-            'Cash-Out Fee',
-            warningColor,
+            secondaryContainer,
+            onSecondaryContainer,
             Icons.percent_rounded,
             '-',
+            false,
           ),
         TransactionType.income => (
-            'Allowance',
-            paboColor,
+            primaryContainer,
+            onPrimaryContainer,
             Icons.south_west_rounded,
             '+',
+            true,
           ),
         TransactionType.transfer => (
-            'Transfer',
-            accentColor,
+            tertiaryContainer,
+            onTertiaryContainer,
             Icons.swap_horiz_rounded,
             '',
+            false,
           ),
         TransactionType.badDebtWriteOff => (
-            'Write-Off',
-            deboColor,
+            secondaryContainer,
+            onSecondaryContainer,
             Icons.receipt_long_rounded,
             '-',
+            false,
           ),
         TransactionType.loanOut ||
         TransactionType.loanIn ||
         TransactionType.repaymentIn ||
         TransactionType.repaymentOut => (
-            tx.type.label,
-            accentColor,
+            tertiaryContainer,
+            onTertiaryContainer,
             Icons.swap_horiz_rounded,
             '',
+            false,
           ),
       };
 
       final title = tx.note.trim().isNotEmpty ? tx.note.trim() : tx.type.label;
       final subtitle = tx.countsTowardBudget
-          ? '${category.label} • $walletName'
+          ? '${category.label} · $walletName'
           : walletName;
 
       items.add(
@@ -436,9 +521,11 @@ class DashboardScreen extends ConsumerWidget {
           createdAt: tx.createdAt,
           title: title,
           subtitle: subtitle,
-          badgeLabel: badge,
           amountText: '$amountPrefix${Money.format(tx.amountPaisa)}',
-          color: color,
+          isPositive: isPositive,
+          positiveColor: paboColor,
+          iconBg: iconBg,
+          iconFg: iconFg,
           icon: icon,
         ),
       );
@@ -454,45 +541,198 @@ class DashboardScreen extends ConsumerWidget {
   }
 }
 
-class _SectionHeader extends StatelessWidget {
-  const _SectionHeader({required this.title, required this.count});
+class _HeaderIconCircle extends StatelessWidget {
+  const _HeaderIconCircle({
+    required this.tooltip,
+    required this.icon,
+    required this.onPressed,
+  });
 
-  final String title;
-  final int count;
+  final String tooltip;
+  final IconData icon;
+  final VoidCallback onPressed;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final brightness = theme.brightness;
+    return Container(
+      width: 38,
+      height: 38,
+      decoration: BoxDecoration(
+        color: theme.colorScheme.surface,
+        shape: BoxShape.circle,
+        border: Border.all(color: AppColors.hairlineFor(brightness)),
+      ),
+      child: IconButton(
+        tooltip: tooltip,
+        padding: EdgeInsets.zero,
+        iconSize: 19,
+        onPressed: onPressed,
+        icon: Icon(icon),
+      ),
+    );
+  }
+}
+
+class _QuickActionStrip extends StatelessWidget {
+  const _QuickActionStrip({
+    required this.onKhata,
+    required this.onTransfer,
+    required this.onScanQr,
+    required this.onSpending,
+    required this.accentColor,
+  });
+
+  final VoidCallback onKhata;
+  final VoidCallback onTransfer;
+  final VoidCallback onScanQr;
+  final VoidCallback onSpending;
+  final Color accentColor;
+
+  @override
+  Widget build(BuildContext context) {
     return Row(
       children: [
         Expanded(
-          child: Text(
-            title,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: theme.textTheme.titleSmall?.copyWith(
-              fontWeight: FontWeight.w700,
-            ),
+          child: _QuickCircleAction(
+            icon: Icons.people_outline_rounded,
+            label: 'Lend',
+            filled: true,
+            onTap: onKhata,
           ),
         ),
-        const SizedBox(width: 8),
-        Container(
-          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-          decoration: BoxDecoration(
-            color: theme.colorScheme.surfaceContainerHighest.withAlpha(140),
-            borderRadius: BorderRadius.circular(20),
+        Expanded(
+          child: _QuickCircleAction(
+            icon: Icons.swap_horiz_rounded,
+            label: 'Transfer',
+            onTap: onTransfer,
           ),
-          child: Text(
-            '$count',
-            style: TextStyle(
-              fontSize: 11,
-              fontWeight: FontWeight.w700,
-              fontFeatures: AppColors.tabularFigures,
-              color: theme.colorScheme.onSurfaceVariant,
-            ),
+        ),
+        Expanded(
+          child: _QuickCircleAction(
+            icon: Icons.qr_code_scanner_rounded,
+            label: 'Scan QR',
+            onTap: onScanQr,
+          ),
+        ),
+        Expanded(
+          child: _QuickCircleAction(
+            icon: Icons.donut_large_rounded,
+            label: 'Spending',
+            onTap: onSpending,
           ),
         ),
       ],
+    );
+  }
+}
+
+class _QuickCircleAction extends StatelessWidget {
+  const _QuickCircleAction({
+    required this.icon,
+    required this.label,
+    required this.onTap,
+    this.filled = false,
+  });
+
+  final IconData icon;
+  final String label;
+  final VoidCallback onTap;
+  final bool filled;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final brightness = theme.brightness;
+    return InkWell(
+      borderRadius: BorderRadius.circular(18),
+      onTap: onTap,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 4),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              width: 52,
+              height: 52,
+              decoration: BoxDecoration(
+                color: filled
+                    ? AppColors.primarySeed
+                    : AppColors.surfaceContainerFor(brightness),
+                borderRadius: BorderRadius.circular(filled ? 16 : 999),
+              ),
+              child: Icon(
+                icon,
+                size: 22,
+                color: filled ? Colors.white : theme.colorScheme.onSurface,
+              ),
+            ),
+            const SizedBox(height: 6),
+            Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: theme.textTheme.labelSmall?.copyWith(
+                fontWeight: FontWeight.w600,
+                color: theme.colorScheme.onSurface,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _SectionHeader extends StatelessWidget {
+  const _SectionHeader({
+    required this.title,
+    required this.actionLabel,
+    required this.onAction,
+  });
+
+  final String title;
+  final String actionLabel;
+  final VoidCallback onAction;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final accent = AppColors.accentFor(theme.brightness);
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 4),
+      child: Row(
+        children: [
+          Expanded(
+            child: Text(
+              title,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: theme.textTheme.titleMedium?.copyWith(
+                fontWeight: FontWeight.w700,
+                letterSpacing: -0.2,
+              ),
+            ),
+          ),
+          const SizedBox(width: 8),
+          InkWell(
+            borderRadius: BorderRadius.circular(8),
+            onTap: onAction,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+              child: Text(
+                actionLabel,
+                style: TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w600,
+                  color: accent,
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
     );
   }
 }
@@ -503,9 +743,11 @@ class _UnifiedActivityItem {
     required this.createdAt,
     required this.title,
     required this.subtitle,
-    required this.badgeLabel,
     required this.amountText,
-    required this.color,
+    required this.isPositive,
+    required this.positiveColor,
+    required this.iconBg,
+    required this.iconFg,
     required this.icon,
   });
 
@@ -513,64 +755,234 @@ class _UnifiedActivityItem {
   final DateTime createdAt;
   final String title;
   final String subtitle;
-  final String badgeLabel;
   final String amountText;
-  final Color color;
+  final bool isPositive;
+  final Color positiveColor;
+  final Color iconBg;
+  final Color? iconFg;
   final IconData icon;
 }
 
-class _ActivityRowCard extends StatelessWidget {
-  const _ActivityRowCard({required this.item});
+class _ActivityRow extends StatelessWidget {
+  const _ActivityRow({required this.item});
 
   final _UnifiedActivityItem item;
 
   @override
   Widget build(BuildContext context) {
-    return Card(
-      child: ListTile(
-        dense: true,
-        contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 2),
-        leading: CircleAvatar(
-          backgroundColor: item.color.withAlpha(26),
-          child: Icon(item.icon, size: 18, color: item.color),
-        ),
-        title: Text(
-          item.title,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: const TextStyle(fontWeight: FontWeight.w600),
-        ),
-        subtitle: Text(
-          item.subtitle,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-        ),
-        trailing: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.end,
-          children: [
-            Text(
-              item.amountText,
-              style: TextStyle(
-                fontWeight: FontWeight.w700,
-                fontFeatures: AppColors.tabularFigures,
-                color: item.color,
+    final theme = Theme.of(context);
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
+      child: Row(
+        children: [
+          Container(
+            width: 42,
+            height: 42,
+            decoration: BoxDecoration(
+              color: item.iconBg,
+              shape: BoxShape.circle,
+            ),
+            alignment: Alignment.center,
+            child: Icon(
+              item.icon,
+              size: 18,
+              color: item.iconFg ?? theme.colorScheme.onSurface,
+            ),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  item.title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  item.subtitle,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: theme.colorScheme.onSurfaceVariant,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 10),
+          ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 112),
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: Alignment.centerRight,
+              child: Text(
+                item.amountText,
+                style: TextStyle(
+                  fontSize: 14,
+                  fontWeight: FontWeight.w700,
+                  fontFeatures: AppColors.tabularFigures,
+                  color: item.isPositive
+                      ? item.positiveColor
+                      : theme.colorScheme.onSurface,
+                ),
               ),
             ),
-            const SizedBox(height: 2),
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
-              decoration: BoxDecoration(
-                color: item.color.withAlpha(22),
-                borderRadius: BorderRadius.circular(6),
-              ),
-              child: Text(
-                item.badgeLabel,
-                style: TextStyle(
-                  fontSize: 10,
-                  fontWeight: FontWeight.w600,
-                  color: item.color,
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Seven-day personal spending bar card (inspired by Banani's WeekChart.jsx),
+/// calculated strictly from real `countsTowardBudget` transactions.
+class _WeeklySpendingCard extends StatelessWidget {
+  const _WeeklySpendingCard({required this.transactions});
+
+  final List<WalletTransaction> transactions;
+
+  static const List<String> _dayLetters = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final brightness = theme.brightness;
+    final now = DateTime.now();
+    final todayStart = DateTime(now.year, now.month, now.day);
+
+    final dailyTotals = List<int>.filled(7, 0);
+    var weeklySum = 0;
+    for (final tx in transactions) {
+      if (!tx.countsTowardBudget) continue;
+      final txDay = DateTime(
+        tx.occurredAt.year,
+        tx.occurredAt.month,
+        tx.occurredAt.day,
+      );
+      final diffDays = todayStart.difference(txDay).inDays;
+      if (diffDays >= 0 && diffDays < 7) {
+        final slot = 6 - diffDays;
+        dailyTotals[slot] += tx.amountPaisa;
+        weeklySum += tx.amountPaisa;
+      }
+    }
+
+    final maxVal = dailyTotals.fold<int>(0, math.max);
+    final inactiveBar = AppColors.surfaceContainerHighFor(brightness);
+    final primaryContainer = AppColors.primaryContainerFor(brightness);
+    final onPrimaryContainer = AppColors.onPrimaryContainerFor(brightness);
+
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(18, 16, 18, 16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Spending last 7 days',
+                        style: theme.textTheme.titleSmall?.copyWith(
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        'Personal budget only · ${Money.format(weeklySum)} total',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: theme.colorScheme.onSurfaceVariant,
+                          fontFeatures: AppColors.tabularFigures,
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
+                const SizedBox(width: 8),
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 4,
+                  ),
+                  decoration: BoxDecoration(
+                    color: primaryContainer,
+                    borderRadius: BorderRadius.circular(999),
+                  ),
+                  child: Text(
+                    '7 days',
+                    style: TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w700,
+                      color: onPrimaryContainer,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 16),
+            SizedBox(
+              height: 88,
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  for (var i = 0; i < 7; i++)
+                    Builder(
+                      builder: (context) {
+                        final date = todayStart.subtract(
+                          Duration(days: 6 - i),
+                        );
+                        final label = _dayLetters[date.weekday - 1];
+                        final amount = dailyTotals[i];
+                        final isToday = i == 6;
+                        final height = maxVal <= 0
+                            ? 14.0
+                            : (14.0 + (amount / maxVal) * 52.0);
+                        return Expanded(
+                          child: Column(
+                            mainAxisAlignment: MainAxisAlignment.end,
+                            children: [
+                              Container(
+                                width: 22,
+                                height: height,
+                                decoration: BoxDecoration(
+                                  color: isToday || (amount > 0 && amount == maxVal)
+                                      ? AppColors.primarySeed
+                                      : inactiveBar,
+                                  borderRadius: BorderRadius.circular(999),
+                                ),
+                              ),
+                              const SizedBox(height: 6),
+                              Text(
+                                label,
+                                style: TextStyle(
+                                  fontSize: 11.5,
+                                  fontWeight: isToday
+                                      ? FontWeight.w700
+                                      : FontWeight.w500,
+                                  color: isToday
+                                      ? AppColors.accentFor(brightness)
+                                      : theme.colorScheme.onSurfaceVariant,
+                                ),
+                              ),
+                            ],
+                          ),
+                        );
+                      },
+                    ),
+                ],
               ),
             ),
           ],

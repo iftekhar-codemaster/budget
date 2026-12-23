@@ -9,8 +9,9 @@ import '../../../../domain/enums/ledger_enums.dart';
 import '../../../../domain/models/contact_person.dart';
 import '../../../../domain/models/wallet.dart';
 
-/// Sub-3-second 2-tap roommate micro-lending bar with preset amount chips,
-/// quick Hand Cash / bKash wallet toggle, and 4-second UNDO SnackBar.
+/// Sub-3-second 2-tap roommate micro-lending card styled in calm Material You
+/// surfaces: flat segmented wallet toggle, clean preset pills, circular
+/// roommate quick-tap targets, and 4-second UNDO SnackBar.
 class TwoTapRoommateBar extends ConsumerStatefulWidget {
   const TwoTapRoommateBar({super.key});
 
@@ -44,11 +45,13 @@ class _TwoTapRoommateBarState extends ConsumerState<TwoTapRoommateBar> {
 
     final theme = Theme.of(context);
     final brightness = theme.brightness;
-    final accentColor = AppColors.accentFor(brightness);
+    final surfaceContainer = AppColors.surfaceContainerFor(brightness);
+    final primaryContainer = AppColors.primaryContainerFor(brightness);
+    final onPrimaryContainer = AppColors.onPrimaryContainerFor(brightness);
 
     return Card(
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
+        padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -78,7 +81,7 @@ class _TwoTapRoommateBarState extends ConsumerState<TwoTapRoommateBar> {
                 ),
               ],
             ),
-            const SizedBox(height: 6),
+            const SizedBox(height: 8),
             SingleChildScrollView(
               scrollDirection: Axis.horizontal,
               child: Row(
@@ -86,25 +89,40 @@ class _TwoTapRoommateBarState extends ConsumerState<TwoTapRoommateBar> {
                   for (var i = 0;
                       i < QuickPresets.microAmountsPaisa.length;
                       i++) ...[
-                    if (i > 0) const SizedBox(width: 8),
+                    if (i > 0) const SizedBox(width: 6),
                     Builder(
                       builder: (context) {
                         final preset = QuickPresets.microAmountsPaisa[i];
                         final isSelected = _selectedPaisa == preset;
-                        return ChoiceChip(
-                          label: Text(
-                            Money.format(preset),
-                            style: TextStyle(
-                              fontWeight: isSelected
-                                  ? FontWeight.w700
-                                  : FontWeight.w500,
-                              fontFeatures: AppColors.tabularFigures,
+                        return InkWell(
+                          borderRadius: BorderRadius.circular(999),
+                          onTap: () => setState(() => _selectedPaisa = preset),
+                          child: AnimatedContainer(
+                            duration: const Duration(milliseconds: 140),
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 11,
+                              vertical: 5,
+                            ),
+                            decoration: BoxDecoration(
+                              color: isSelected
+                                  ? AppColors.primarySeed
+                                  : surfaceContainer,
+                              borderRadius: BorderRadius.circular(999),
+                            ),
+                            child: Text(
+                              Money.format(preset),
+                              style: TextStyle(
+                                fontSize: 12,
+                                fontWeight: isSelected
+                                    ? FontWeight.w700
+                                    : FontWeight.w500,
+                                fontFeatures: AppColors.tabularFigures,
+                                color: isSelected
+                                    ? Colors.white
+                                    : theme.colorScheme.onSurface,
+                              ),
                             ),
                           ),
-                          selected: isSelected,
-                          visualDensity: VisualDensity.compact,
-                          onSelected: (_) =>
-                              setState(() => _selectedPaisa = preset),
                         );
                       },
                     ),
@@ -112,15 +130,14 @@ class _TwoTapRoommateBarState extends ConsumerState<TwoTapRoommateBar> {
                 ],
               ),
             ),
-            const SizedBox(height: 6),
+            const SizedBox(height: 10),
             if (pinnedContacts.isEmpty)
               Container(
                 width: double.infinity,
-                padding: const EdgeInsets.all(12),
+                padding: const EdgeInsets.all(10),
                 decoration: BoxDecoration(
-                  color: theme.colorScheme.surfaceContainerHighest
-                      .withAlpha(110),
-                  borderRadius: BorderRadius.circular(12),
+                  color: surfaceContainer,
+                  borderRadius: BorderRadius.circular(14),
                 ),
                 child: Text(
                   'Pin roommates in Khata to enable 2-tap instant lending.',
@@ -133,53 +150,77 @@ class _TwoTapRoommateBarState extends ConsumerState<TwoTapRoommateBar> {
                 child: Row(
                   children: [
                     for (var i = 0; i < pinnedContacts.length; i++) ...[
-                      if (i > 0) const SizedBox(width: 10),
+                      if (i > 0) const SizedBox(width: 8),
                       Builder(
                         builder: (context) {
                           final friend = pinnedContacts[i];
-                          return ActionChip(
-                            avatar: CircleAvatar(
-                              radius: 14,
-                              backgroundColor: accentColor.withAlpha(32),
-                              child: Text(
-                                friend.initials,
-                                style: TextStyle(
-                                  fontSize: 10,
-                                  fontWeight: FontWeight.w700,
-                                  color: accentColor,
-                                ),
-                              ),
-                            ),
-                            label: Padding(
-                              padding: const EdgeInsets.symmetric(vertical: 4),
-                              child: Column(
-                                mainAxisSize: MainAxisSize.min,
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    friend.displayName,
-                                    style: const TextStyle(
-                                      fontWeight: FontWeight.w700,
-                                    ),
-                                  ),
-                                  Text(
-                                    'Lent ${Money.format(_selectedPaisa)}',
-                                    style: theme.textTheme.bodySmall?.copyWith(
-                                      fontFeatures: AppColors.tabularFigures,
-                                      color:
-                                          theme.colorScheme.onSurfaceVariant,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                            onPressed: _isSubmitting
+                          return InkWell(
+                            borderRadius: BorderRadius.circular(16),
+                            onTap: _isSubmitting
                                 ? null
                                 : () => _handleQuickLend(
                                       context: context,
                                       uid: uid,
                                       friend: friend,
                                     ),
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 10,
+                                vertical: 7,
+                              ),
+                              decoration: BoxDecoration(
+                                color: surfaceContainer,
+                                borderRadius: BorderRadius.circular(16),
+                              ),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Container(
+                                    width: 30,
+                                    height: 30,
+                                    decoration: BoxDecoration(
+                                      color: primaryContainer,
+                                      shape: BoxShape.circle,
+                                    ),
+                                    alignment: Alignment.center,
+                                    child: Text(
+                                      friend.initials,
+                                      style: TextStyle(
+                                        fontSize: 11,
+                                        fontWeight: FontWeight.w800,
+                                        color: onPrimaryContainer,
+                                      ),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 8),
+                                  Column(
+                                    mainAxisSize: MainAxisSize.min,
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        friend.displayName,
+                                        style: const TextStyle(
+                                          fontSize: 12.5,
+                                          fontWeight: FontWeight.w700,
+                                        ),
+                                      ),
+                                      Text(
+                                        'Lent ${Money.format(_selectedPaisa)}',
+                                        style: theme.textTheme.labelSmall
+                                            ?.copyWith(
+                                              fontSize: 10.5,
+                                              fontFeatures:
+                                                  AppColors.tabularFigures,
+                                              color: theme.colorScheme
+                                                  .onSurfaceVariant,
+                                            ),
+                                      ),
+                                    ],
+                                  ),
+                                ],
+                              ),
+                            ),
                           );
                         },
                       ),
@@ -265,22 +306,12 @@ class _WalletQuickToggle extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colorScheme = theme.colorScheme;
-    final brightness = theme.brightness;
-    final cashColor = brightness == Brightness.light
-        ? AppColors.lightPaboText
-        : AppColors.handCashEmerald;
-    final bkashColor = brightness == Brightness.light
-        ? const Color(0xFFBE185D)
-        : AppColors.bkashPink;
-
+    final brightness = Theme.of(context).brightness;
     return Container(
       padding: const EdgeInsets.all(3),
       decoration: BoxDecoration(
-        color: colorScheme.surfaceContainerHighest.withAlpha(140),
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: AppColors.hairlineFor(brightness)),
+        color: AppColors.surfaceContainerFor(brightness),
+        borderRadius: BorderRadius.circular(999),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
@@ -289,7 +320,6 @@ class _WalletQuickToggle extends StatelessWidget {
             child: _TogglePill(
               label: cashLabel,
               selected: isCashSelected,
-              color: cashColor,
               onTap: onSelectCash,
             ),
           ),
@@ -298,7 +328,6 @@ class _WalletQuickToggle extends StatelessWidget {
             child: _TogglePill(
               label: bkashLabel,
               selected: !isCashSelected,
-              color: bkashColor,
               onTap: onSelectBkash,
             ),
           ),
@@ -312,29 +341,28 @@ class _TogglePill extends StatelessWidget {
   const _TogglePill({
     required this.label,
     required this.selected,
-    required this.color,
     required this.onTap,
   });
 
   final String label;
   final bool selected;
-  final Color color;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
     return InkWell(
-      borderRadius: BorderRadius.circular(18),
+      borderRadius: BorderRadius.circular(999),
       onTap: onTap,
       child: AnimatedContainer(
-        duration: const Duration(milliseconds: 160),
+        duration: const Duration(milliseconds: 140),
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
         decoration: BoxDecoration(
-          color: selected ? color.withAlpha(34) : Colors.transparent,
-          borderRadius: BorderRadius.circular(18),
-          border: Border.all(
-            color: selected ? color.withAlpha(135) : Colors.transparent,
-          ),
+          color: selected
+              ? (isDark ? AppColors.darkCard : AppColors.lightSurface)
+              : Colors.transparent,
+          borderRadius: BorderRadius.circular(999),
         ),
         child: Text(
           label,
@@ -344,8 +372,8 @@ class _TogglePill extends StatelessWidget {
             fontSize: 11,
             fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
             color: selected
-                ? color
-                : Theme.of(context).colorScheme.onSurfaceVariant,
+                ? theme.colorScheme.onSurface
+                : theme.colorScheme.onSurfaceVariant,
           ),
         ),
       ),

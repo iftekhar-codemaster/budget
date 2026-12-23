@@ -19,35 +19,32 @@ class SafeToSpendGauge extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final isDark = theme.brightness == Brightness.dark;
-    final hairline = theme.colorScheme.outlineVariant.withAlpha(isDark ? 48 : 105);
+    final brightness = theme.brightness;
+    final paboColor = AppColors.paboFor(brightness);
+    final deboColor = AppColors.deboFor(brightness);
+    final warningColor = AppColors.warningFor(brightness);
     final isOverBudget = status.isOverBudget;
     final isDailyOverspent =
         status.spentTodayPaisa > status.safeToSpendTodayPaisa;
 
     final Color gaugeColor;
     if (isOverBudget) {
-      gaugeColor = AppColors.deboCoral;
+      gaugeColor = deboColor;
     } else if (isDailyOverspent || status.progressRatio >= 0.85) {
-      gaugeColor = AppColors.warningAmber;
+      gaugeColor = warningColor;
     } else {
-      gaugeColor = AppColors.accentTeal;
+      gaugeColor = paboColor;
     }
 
-    final Color safeTodayColor =
-        isOverBudget ? AppColors.deboCoral : AppColors.paboGreen;
+    final Color safeTodayColor = isOverBudget ? deboColor : paboColor;
 
     final Color? spentTodayHighlight = isDailyOverspent
-        ? (isOverBudget ? AppColors.deboCoral : AppColors.warningAmber)
+        ? (isOverBudget ? deboColor : warningColor)
         : null;
 
     final usedPercent = (status.progressRatio * 100).clamp(0, 999).round();
 
     return Card(
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(20),
-        side: BorderSide(color: hairline),
-      ),
       child: Padding(
         padding: const EdgeInsets.all(20),
         child: Column(

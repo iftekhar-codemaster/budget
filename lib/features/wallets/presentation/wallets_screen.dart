@@ -316,15 +316,30 @@ class _WalletsScreenState extends ConsumerState<WalletsScreen> {
                   ),
                 )
               else
-                for (final tx in filteredTxs.take(25))
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 8),
-                    child: _WalletTransactionTile(
-                      tx: tx,
-                      walletById: walletById,
-                      filteredWalletId: _selectedWalletIdFilter,
-                    ),
+                Card(
+                  clipBehavior: Clip.antiAlias,
+                  child: Column(
+                    children: [
+                      for (var i = 0;
+                          i < filteredTxs.take(25).length;
+                          i++) ...[
+                        if (i > 0)
+                          Divider(
+                            height: 1,
+                            thickness: 1,
+                            indent: 16,
+                            endIndent: 16,
+                            color: AppColors.hairlineFor(theme.brightness),
+                          ),
+                        _WalletTransactionTile(
+                          tx: filteredTxs[i],
+                          walletById: walletById,
+                          filteredWalletId: _selectedWalletIdFilter,
+                        ),
+                      ],
+                    ],
                   ),
+                ),
             ],
           ),
         ),
@@ -388,89 +403,83 @@ class _TotalBalanceBanner extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final isDark = theme.brightness == Brightness.dark;
-    final hairline = theme.colorScheme.outlineVariant.withAlpha(isDark ? 48 : 105);
 
-    return Card(
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(20),
-        side: BorderSide(color: hairline),
+    return Container(
+      decoration: BoxDecoration(
+        color: AppColors.primarySeed,
+        borderRadius: BorderRadius.circular(28),
       ),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-        child: Row(
-          children: [
-            Container(
-              width: 44,
-              height: 44,
-              decoration: BoxDecoration(
-                color: AppColors.accentTeal.withAlpha(isDark ? 36 : 26),
-                borderRadius: BorderRadius.circular(14),
-              ),
-              child: const Icon(
-                Icons.account_balance_wallet_rounded,
-                color: AppColors.accentTeal,
-              ),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Wrap(
-                    spacing: 6,
-                    runSpacing: 2,
-                    crossAxisAlignment: WrapCrossAlignment.center,
-                    children: [
-                      Text(
-                        'Total Available Balance',
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          color: theme.colorScheme.onSurfaceVariant,
-                        ),
-                      ),
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 6,
-                          vertical: 1,
-                        ),
-                        decoration: BoxDecoration(
-                          color: theme.colorScheme.surfaceContainerHighest
-                              .withAlpha(isDark ? 120 : 160),
-                          borderRadius: BorderRadius.circular(999),
-                        ),
-                        child: Text(
-                          '$activeWalletCount active',
-                          style: theme.textTheme.labelSmall?.copyWith(
-                            fontSize: 10,
-                            color: theme.colorScheme.onSurfaceVariant,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 2),
-                  FittedBox(
-                    fit: BoxFit.scaleDown,
-                    alignment: Alignment.centerLeft,
-                    child: Text(
-                      Money.format(totalAvailablePaisa),
-                      style: theme.textTheme.headlineSmall?.copyWith(
-                        fontWeight: FontWeight.w800,
-                        fontFeatures: const [FontFeature.tabularFigures()],
+      padding: const EdgeInsets.fromLTRB(18, 16, 18, 16),
+      child: Row(
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 4,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    Text(
+                      'Total Available Balance',
+                      style: theme.textTheme.labelMedium?.copyWith(
+                        color: Colors.white.withAlpha(210),
+                        fontWeight: FontWeight.w500,
                       ),
                     ),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 2,
+                      ),
+                      decoration: BoxDecoration(
+                        color: Colors.white.withAlpha(28),
+                        borderRadius: BorderRadius.circular(999),
+                      ),
+                      child: Text(
+                        '$activeWalletCount active',
+                        style: const TextStyle(
+                          fontSize: 10.5,
+                          fontWeight: FontWeight.w600,
+                          color: Colors.white,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 4),
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.centerLeft,
+                  child: Text(
+                    Money.format(totalAvailablePaisa),
+                    style: theme.textTheme.headlineMedium?.copyWith(
+                      color: Colors.white,
+                      fontWeight: FontWeight.w800,
+                      letterSpacing: -0.6,
+                      fontFeatures: AppColors.tabularFigures,
+                    ),
                   ),
-                ],
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 10),
+          FilledButton.icon(
+            onPressed: onTransfer,
+            style: FilledButton.styleFrom(
+              backgroundColor: Colors.white,
+              foregroundColor: AppColors.primarySeed,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(999),
               ),
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
             ),
-            const SizedBox(width: 8),
-            FilledButton.tonalIcon(
-              onPressed: onTransfer,
-              icon: const Icon(Icons.swap_horiz_rounded, size: 18),
-              label: const Text('Transfer'),
-            ),
-          ],
-        ),
+            icon: const Icon(Icons.swap_horiz_rounded, size: 18),
+            label: const Text('Transfer'),
+          ),
+        ],
       ),
     );
   }
@@ -524,56 +533,106 @@ class _WalletTransactionTile extends StatelessWidget {
             ? '-${Money.format(tx.amountPaisa)}'
             : Money.format(tx.amountPaisa));
 
+    final brightness = theme.brightness;
+    final paboColor = AppColors.paboFor(brightness);
+    final deboColor = AppColors.deboFor(brightness);
+    final accentColor = AppColors.accentFor(brightness);
+    final warningColor = AppColors.warningFor(brightness);
+
     final amountColor = isInflow
-        ? AppColors.paboGreen
+        ? paboColor
         : (isOutflow
-            ? AppColors.deboCoral
+            ? theme.colorScheme.onSurface
             : theme.colorScheme.onSurface);
 
     final IconData leadingIcon;
-    final Color leadingColor;
+    final Color leadingBg;
+    final Color leadingFg;
     if (tx.type == TransactionType.transfer) {
       leadingIcon = Icons.currency_exchange_rounded;
-      leadingColor = AppColors.accentTeal;
+      leadingBg = AppColors.tertiaryContainerFor(brightness);
+      leadingFg = AppColors.onTertiaryContainerFor(brightness);
     } else if (tx.type == TransactionType.income) {
       leadingIcon = Icons.add_card_rounded;
-      leadingColor = AppColors.paboGreen;
+      leadingBg = AppColors.primaryContainerFor(brightness);
+      leadingFg = AppColors.onPrimaryContainerFor(brightness);
     } else if (tx.type == TransactionType.loanOut ||
         tx.type == TransactionType.loanIn ||
         tx.type == TransactionType.repaymentIn ||
         tx.type == TransactionType.repaymentOut) {
       leadingIcon = Icons.people_outline_rounded;
-      leadingColor = AppColors.warningAmber;
+      leadingBg = AppColors.secondaryContainerFor(brightness);
+      leadingFg = AppColors.onSecondaryContainerFor(brightness);
+    } else if (tx.type == TransactionType.transferFee) {
+      leadingIcon = Icons.percent_rounded;
+      leadingBg = AppColors.secondaryContainerFor(brightness);
+      leadingFg = warningColor;
     } else {
       leadingIcon = category.icon;
-      leadingColor = category.color;
+      leadingBg = AppColors.surfaceContainerFor(brightness);
+      leadingFg = isOutflow ? theme.colorScheme.onSurface : accentColor;
     }
 
-    return Card(
-      child: ListTile(
-        leading: CircleAvatar(
-          backgroundColor: leadingColor.withAlpha(28),
-          child: Icon(leadingIcon, color: leadingColor, size: 20),
-        ),
-        title: Text(
-          tx.note.isEmpty ? tx.type.label : tx.note,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: const TextStyle(fontWeight: FontWeight.w600),
-        ),
-        subtitle: Text(
-          subtitleText,
-          maxLines: 2,
-          overflow: TextOverflow.ellipsis,
-        ),
-        trailing: Text(
-          amountText,
-          style: TextStyle(
-            fontWeight: FontWeight.w800,
-            fontFeatures: const [FontFeature.tabularFigures()],
-            color: amountColor,
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
+      child: Row(
+        children: [
+          Container(
+            width: 42,
+            height: 42,
+            decoration: BoxDecoration(
+              color: leadingBg,
+              shape: BoxShape.circle,
+            ),
+            alignment: Alignment.center,
+            child: Icon(leadingIcon, color: leadingFg, size: 19),
           ),
-        ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  tx.note.isEmpty ? tx.type.label : tx.note,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  subtitleText,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: theme.colorScheme.onSurfaceVariant,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 10),
+          ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 112),
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: Alignment.centerRight,
+              child: Text(
+                amountText,
+                style: TextStyle(
+                  fontSize: 14,
+                  fontWeight: FontWeight.w700,
+                  fontFeatures: AppColors.tabularFigures,
+                  color: tx.type == TransactionType.transferFee
+                      ? deboColor
+                      : amountColor,
+                ),
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }

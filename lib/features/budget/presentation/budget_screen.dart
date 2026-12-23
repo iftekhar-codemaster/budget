@@ -267,21 +267,33 @@ class BudgetScreen extends ConsumerWidget {
                     return Column(children: rows);
                   }
 
-                  return Column(
-                    children: [
-                      for (final cat in categories)
-                        Padding(
-                          padding: const EdgeInsets.only(bottom: 10),
-                          child: _CategoryBreakdownCard(
-                            category: cat,
-                            spentPaisa: status.categorySpentPaisa[cat.id] ?? 0,
+                  return Card(
+                    clipBehavior: Clip.antiAlias,
+                    child: Column(
+                      children: [
+                        for (var i = 0; i < categories.length; i++) ...[
+                          if (i > 0)
+                            Divider(
+                              height: 1,
+                              thickness: 1,
+                              indent: 16,
+                              endIndent: 16,
+                              color: AppColors.hairlineFor(theme.brightness),
+                            ),
+                          _CategoryBreakdownCard(
+                            category: categories[i],
+                            spentPaisa:
+                                status.categorySpentPaisa[categories[i].id] ??
+                                0,
                             subLimitPaisa:
-                                status.plan.categoryLimitsPaisa[cat.id],
+                                status.plan.categoryLimitsPaisa[categories[i].id],
                             totalSpentThisCyclePaisa:
                                 status.spentThisCyclePaisa,
+                            inGroupedCard: true,
                           ),
-                        ),
-                    ],
+                        ],
+                      ],
+                    ),
                   );
                 },
               ),
@@ -537,18 +549,25 @@ class _CategoryBreakdownCard extends StatelessWidget {
     required this.spentPaisa,
     required this.subLimitPaisa,
     required this.totalSpentThisCyclePaisa,
+    this.inGroupedCard = false,
   });
 
   final ExpenseCategory category;
   final int spentPaisa;
   final int? subLimitPaisa;
   final int totalSpentThisCyclePaisa;
+  final bool inGroupedCard;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final isDark = theme.brightness == Brightness.dark;
-    final hairline = theme.colorScheme.outlineVariant.withAlpha(isDark ? 45 : 100);
+    final brightness = theme.brightness;
+    final isDark = brightness == Brightness.dark;
+    final hairline = AppColors.hairlineFor(brightness);
+    final paboColor = AppColors.paboFor(brightness);
+    final deboColor = AppColors.deboFor(brightness);
+    final warningColor = AppColors.warningFor(brightness);
+    final trackColor = AppColors.surfaceContainerFor(brightness);
     final hasSubLimit = subLimitPaisa != null && subLimitPaisa! > 0;
     final isOverspent = hasSubLimit && spentPaisa > subLimitPaisa!;
     final subLimitRatio = hasSubLimit ? spentPaisa / subLimitPaisa! : 0.0;
@@ -559,120 +578,135 @@ class _CategoryBreakdownCard extends StatelessWidget {
 
     final Color barColor;
     if (isOverspent) {
-      barColor = AppColors.deboCoral;
+      barColor = deboColor;
     } else if (isNearLimit) {
-      barColor = AppColors.warningAmber;
+      barColor = warningColor;
     } else {
-      barColor = category.color;
+      barColor = paboColor;
+    }
+
+    final content = Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        children: [
+          Row(
+            children: [
+              Container(
+                width: 42,
+                height: 42,
+                decoration: BoxDecoration(
+                  color: category.color.withAlpha(isDark ? 36 : 24),
+                  shape: BoxShape.circle,
+                ),
+                child: Icon(category.icon, color: category.color, size: 19),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      category.label,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      hasSubLimit
+                          ? 'Sub-limit: ${Money.format(subLimitPaisa!)}'
+                          : (sharePct != null
+                              ? '$sharePct% of monthly spend'
+                              : 'No sub-limit set'),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: theme.colorScheme.onSurfaceVariant,
+                        fontFeatures: AppColors.tabularFigures,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 8),
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: [
+                  Text(
+                    Money.format(spentPaisa),
+                    style: theme.textTheme.titleSmall?.copyWith(
+                      fontWeight: FontWeight.w800,
+                      fontFeatures: AppColors.tabularFigures,
+                      color: isOverspent ? deboColor : null,
+                    ),
+                  ),
+                  if (isOverspent)
+                    Text(
+                      'Over by ${Money.format(spentPaisa - subLimitPaisa!)}',
+                      style: theme.textTheme.labelSmall?.copyWith(
+                        color: deboColor,
+                        fontWeight: FontWeight.w700,
+                        fontFeatures: AppColors.tabularFigures,
+                      ),
+                    )
+                  else if (isNearLimit)
+                    Text(
+                      'Near limit',
+                      style: theme.textTheme.labelSmall?.copyWith(
+                        color: warningColor,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                ],
+              ),
+            ],
+          ),
+          if (hasSubLimit) ...[
+            const SizedBox(height: 10),
+            ClipRRect(
+              borderRadius: BorderRadius.circular(999),
+              child: LinearProgressIndicator(
+                value: subLimitRatio.clamp(0.0, 1.0),
+                minHeight: 6,
+                color: barColor,
+                backgroundColor: trackColor,
+              ),
+            ),
+          ] else if (spentPaisa > 0 && totalSpentThisCyclePaisa > 0) ...[
+            const SizedBox(height: 10),
+            ClipRRect(
+              borderRadius: BorderRadius.circular(999),
+              child: LinearProgressIndicator(
+                value: (spentPaisa / totalSpentThisCyclePaisa).clamp(0.0, 1.0),
+                minHeight: 5,
+                color: category.color,
+                backgroundColor: trackColor,
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+
+    if (inGroupedCard) {
+      return isOverspent
+          ? ColoredBox(color: deboColor.withAlpha(14), child: content)
+          : content;
     }
 
     return Card(
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(18),
+        borderRadius: BorderRadius.circular(24),
         side: BorderSide(
-          color: isOverspent ? AppColors.deboCoral.withAlpha(180) : hairline,
+          color: isOverspent ? deboColor.withAlpha(180) : hairline,
         ),
       ),
-      child: Padding(
-        padding: const EdgeInsets.all(14),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: [
-            Row(
-              children: [
-                Container(
-                  width: 38,
-                  height: 38,
-                  decoration: BoxDecoration(
-                    color: category.color.withAlpha(isDark ? 34 : 26),
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  child: Icon(category.icon, color: category.color, size: 20),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        category.label,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(fontWeight: FontWeight.w700),
-                      ),
-                      const SizedBox(height: 2),
-                      Text(
-                        hasSubLimit
-                            ? 'Sub-limit: ${Money.format(subLimitPaisa!)}'
-                            : (sharePct != null
-                                ? '$sharePct% of monthly spend'
-                                : 'No sub-limit set'),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          color: theme.colorScheme.onSurfaceVariant,
-                          fontFeatures: const [FontFeature.tabularFigures()],
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(width: 8),
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.end,
-                  children: [
-                    Text(
-                      Money.format(spentPaisa),
-                      style: theme.textTheme.titleMedium?.copyWith(
-                        fontWeight: FontWeight.w800,
-                        fontFeatures: const [FontFeature.tabularFigures()],
-                        color: isOverspent ? AppColors.deboCoral : null,
-                      ),
-                    ),
-                    if (isOverspent)
-                      Text(
-                        'Over by ${Money.format(spentPaisa - subLimitPaisa!)}',
-                        style: theme.textTheme.labelSmall?.copyWith(
-                          color: AppColors.deboCoral,
-                          fontWeight: FontWeight.w700,
-                          fontFeatures: const [FontFeature.tabularFigures()],
-                        ),
-                      )
-                    else if (isNearLimit)
-                      Text(
-                        'Near limit',
-                        style: theme.textTheme.labelSmall?.copyWith(
-                          color: AppColors.warningAmber,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                  ],
-                ),
-              ],
-            ),
-            if (hasSubLimit) ...[
-              const SizedBox(height: 10),
-              LinearProgressIndicator(
-                value: subLimitRatio.clamp(0.0, 1.0),
-                minHeight: 8,
-                borderRadius: BorderRadius.circular(8),
-                color: barColor,
-                backgroundColor: barColor.withAlpha(36),
-              ),
-            ] else if (spentPaisa > 0 && totalSpentThisCyclePaisa > 0) ...[
-              const SizedBox(height: 10),
-              LinearProgressIndicator(
-                value: (spentPaisa / totalSpentThisCyclePaisa).clamp(0.0, 1.0),
-                minHeight: 6,
-                borderRadius: BorderRadius.circular(8),
-                color: category.color,
-                backgroundColor: category.color.withAlpha(28),
-              ),
-            ],
-          ],
-        ),
-      ),
+      child: content,
     );
   }
 }

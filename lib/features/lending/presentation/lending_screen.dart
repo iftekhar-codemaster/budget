@@ -167,23 +167,38 @@ class _LendingScreenState extends ConsumerState<LendingScreen> {
                   ),
                 )
               else
-                for (final summary in filteredContacts)
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 10),
-                    child: _ContactSummaryCard(
-                      summary: summary,
-                      onTap: () => context.push(
-                        '/lending/contact/${summary.contact.id}',
-                      ),
-                      onTogglePin: () {
-                        ref.read(contactRepositoryProvider).togglePin(
-                              uid: uid,
-                              contactId: summary.contact.id,
-                              isPinned: !summary.contact.isPinned,
-                            );
-                      },
-                    ),
+                Card(
+                  clipBehavior: Clip.antiAlias,
+                  child: Column(
+                    children: [
+                      for (var i = 0; i < filteredContacts.length; i++) ...[
+                        if (i > 0)
+                          Divider(
+                            height: 1,
+                            thickness: 1,
+                            indent: 16,
+                            endIndent: 16,
+                            color: AppColors.hairlineFor(
+                              Theme.of(context).brightness,
+                            ),
+                          ),
+                        _ContactSummaryRow(
+                          summary: filteredContacts[i],
+                          onTap: () => context.push(
+                            '/lending/contact/${filteredContacts[i].contact.id}',
+                          ),
+                          onTogglePin: () {
+                            ref.read(contactRepositoryProvider).togglePin(
+                                  uid: uid,
+                                  contactId: filteredContacts[i].contact.id,
+                                  isPinned: !filteredContacts[i].contact.isPinned,
+                                );
+                          },
+                        ),
+                      ],
+                    ],
                   ),
+                ),
             ],
           ),
         ),
@@ -278,61 +293,56 @@ class _KhataSummaryCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final isDark = theme.brightness == Brightness.dark;
-    final hairline = theme.colorScheme.outlineVariant.withAlpha(isDark ? 48 : 105);
+    final dividerColor = Colors.white.withAlpha(50);
 
-    return Card(
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(20),
-        side: BorderSide(color: hairline),
+    return Container(
+      decoration: BoxDecoration(
+        color: AppColors.primarySeed,
+        borderRadius: BorderRadius.circular(24),
       ),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 14),
-        child: IntrinsicHeight(
-          child: Row(
-            children: [
-              Expanded(
-                child: _SummaryMetricTile(
-                  label: 'Total Pabo',
-                  value: Money.format(totalPaboPaisa),
-                  color: AppColors.paboGreen,
-                  dotColor: AppColors.paboGreen,
-                ),
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
+      child: IntrinsicHeight(
+        child: Row(
+          children: [
+            Expanded(
+              child: _SummaryMetricTile(
+                label: 'Total Pabo',
+                value: Money.format(totalPaboPaisa),
+                color: AppColors.primaryContainerLight,
+                dotColor: AppColors.primaryContainerLight,
+                onDarkHero: true,
               ),
-              VerticalDivider(width: 16, thickness: 1, color: hairline),
-              Expanded(
-                child: _SummaryMetricTile(
-                  label: 'Total Debo',
-                  value: Money.format(totalDeboPaisa),
-                  color: AppColors.deboCoral,
-                  dotColor: AppColors.deboCoral,
-                ),
+            ),
+            VerticalDivider(width: 16, thickness: 1, color: dividerColor),
+            Expanded(
+              child: _SummaryMetricTile(
+                label: 'Total Debo',
+                value: Money.format(totalDeboPaisa),
+                color: const Color(0xFFFFD6DD),
+                dotColor: const Color(0xFFFFD6DD),
+                onDarkHero: true,
               ),
-              VerticalDivider(width: 16, thickness: 1, color: hairline),
-              Expanded(
-                child: _SummaryMetricTile(
-                  label: 'Net Position',
-                  value: netPositionPaisa == 0
-                      ? '৳0'
-                      : Money.format(netPositionPaisa, showPlusSign: true),
-                  color: netPositionPaisa == 0
-                      ? theme.colorScheme.onSurface
-                      : (netPositionPaisa > 0
-                          ? AppColors.paboGreen
-                          : AppColors.deboCoral),
-                ),
+            ),
+            VerticalDivider(width: 16, thickness: 1, color: dividerColor),
+            Expanded(
+              child: _SummaryMetricTile(
+                label: 'Net Position',
+                value: netPositionPaisa == 0
+                    ? '৳0'
+                    : Money.format(netPositionPaisa, showPlusSign: true),
+                color: Colors.white,
+                onDarkHero: true,
               ),
-            ],
-          ),
+            ),
+          ],
         ),
       ),
     );
   }
 }
 
-class _ContactSummaryCard extends StatelessWidget {
-  const _ContactSummaryCard({
+class _ContactSummaryRow extends StatelessWidget {
+  const _ContactSummaryRow({
     required this.summary,
     required this.onTap,
     required this.onTogglePin,
@@ -345,171 +355,177 @@ class _ContactSummaryCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final isDark = theme.brightness == Brightness.dark;
+    final brightness = theme.brightness;
     final contact = summary.contact;
-    final hairline = theme.colorScheme.outlineVariant.withAlpha(isDark ? 45 : 100);
+    final paboColor = AppColors.paboFor(brightness);
+    final deboColor = AppColors.deboFor(brightness);
+    final warningColor = AppColors.warningFor(brightness);
 
     final Color accentColor;
     if (summary.isSettled) {
       accentColor = theme.colorScheme.outline;
     } else if (summary.isPabo) {
-      accentColor = AppColors.paboGreen;
+      accentColor = paboColor;
     } else {
-      accentColor = AppColors.deboCoral;
+      accentColor = deboColor;
     }
 
     final isSynced = contact.isSyncedAppUser;
-    final syncPillBg = isSynced
-        ? AppColors.accentTeal.withAlpha(isDark ? 34 : 24)
-        : AppColors.warningAmber.withAlpha(isDark ? 34 : 24);
-    final syncPillFg = isSynced ? AppColors.accentTeal : AppColors.warningAmber;
+    final avatarBg = summary.isSettled
+        ? AppColors.surfaceContainerFor(brightness)
+        : (summary.isPabo
+            ? AppColors.primaryContainerFor(brightness)
+            : AppColors.secondaryContainerFor(brightness));
+    final avatarFg = summary.isSettled
+        ? theme.colorScheme.onSurfaceVariant
+        : (summary.isPabo
+            ? AppColors.onPrimaryContainerFor(brightness)
+            : AppColors.onSecondaryContainerFor(brightness));
 
-    return Card(
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(18),
-        side: BorderSide(color: hairline),
-      ),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(18),
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(12, 12, 6, 12),
-          child: Row(
-            children: [
-              Container(
-                width: 38,
-                height: 38,
-                decoration: BoxDecoration(
-                  color: accentColor.withAlpha(isDark ? 32 : 24),
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                alignment: Alignment.center,
-                child: Text(
-                  contact.initials,
-                  style: TextStyle(
-                    fontWeight: FontWeight.w800,
-                    fontSize: 13,
-                    color: summary.isSettled
-                        ? theme.colorScheme.onSurfaceVariant
-                        : accentColor,
-                  ),
+    final syncPillBg = isSynced
+        ? AppColors.primaryContainerFor(brightness)
+        : AppColors.secondaryContainerFor(brightness);
+    final syncPillFg = isSynced
+        ? AppColors.onPrimaryContainerFor(brightness)
+        : AppColors.onSecondaryContainerFor(brightness);
+
+    return InkWell(
+      onTap: onTap,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(14, 12, 6, 12),
+        child: Row(
+          children: [
+            Container(
+              width: 42,
+              height: 42,
+              decoration: BoxDecoration(
+                color: avatarBg,
+                shape: BoxShape.circle,
+              ),
+              alignment: Alignment.center,
+              child: Text(
+                contact.initials,
+                style: TextStyle(
+                  fontWeight: FontWeight.w700,
+                  fontSize: 13,
+                  color: avatarFg,
                 ),
               ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Wrap(
-                      crossAxisAlignment: WrapCrossAlignment.center,
-                      spacing: 6,
-                      runSpacing: 3,
-                      children: [
-                        Text(
-                          contact.displayName,
-                          style: const TextStyle(
-                            fontWeight: FontWeight.w700,
-                            fontSize: 15,
-                          ),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Wrap(
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    spacing: 6,
+                    runSpacing: 3,
+                    children: [
+                      Text(
+                        contact.displayName,
+                        style: const TextStyle(
+                          fontWeight: FontWeight.w600,
+                          fontSize: 14.5,
                         ),
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 7,
-                            vertical: 2,
-                          ),
-                          decoration: BoxDecoration(
-                            color: syncPillBg,
-                            borderRadius: BorderRadius.circular(999),
-                          ),
-                          child: Text(
-                            isSynced ? 'Synced' : 'Local',
-                            style: TextStyle(
-                              fontSize: 10,
-                              fontWeight: FontWeight.w700,
-                              color: syncPillFg,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 3),
-                    Text(
-                      '${contact.roleTag ?? (isSynced ? "Synced Friend" : "Offline Contact")}'
-                      '${contact.shortCode != null ? " (${contact.shortCode})" : ""}'
-                      ' • ${summary.activeEntryCount} items',
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        color: theme.colorScheme.onSurfaceVariant,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
                       ),
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                    if (summary.pendingResolutionCount > 0) ...[
-                      const SizedBox(height: 4),
                       Container(
                         padding: const EdgeInsets.symmetric(
                           horizontal: 7,
                           vertical: 2,
                         ),
                         decoration: BoxDecoration(
-                          color: AppColors.warningAmber.withAlpha(36),
-                          borderRadius: BorderRadius.circular(8),
+                          color: syncPillBg,
+                          borderRadius: BorderRadius.circular(999),
                         ),
                         child: Text(
-                          '${summary.pendingResolutionCount} pending',
-                          style: const TextStyle(
+                          isSynced ? 'Synced' : 'Local',
+                          style: TextStyle(
                             fontSize: 10,
                             fontWeight: FontWeight.w700,
-                            color: AppColors.warningAmber,
+                            color: syncPillFg,
                           ),
                         ),
                       ),
                     ],
-                  ],
-                ),
-              ),
-              const SizedBox(width: 8),
-              Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.end,
-                children: [
-                  Text(
-                    summary.isSettled
-                        ? '৳0'
-                        : Money.format(summary.absBalancePaisa),
-                    style: TextStyle(
-                      fontSize: 15,
-                      fontWeight: FontWeight.w800,
-                      fontFeatures: const [FontFeature.tabularFigures()],
-                      color: summary.isSettled ? null : accentColor,
-                    ),
                   ),
+                  const SizedBox(height: 2),
                   Text(
-                    summary.isSettled
-                        ? 'Settled'
-                        : (summary.isPabo ? 'Pabo (Owes me)' : 'Debo (I owe)'),
-                    style: theme.textTheme.labelSmall?.copyWith(
+                    '${contact.roleTag ?? (isSynced ? "Synced Friend" : "Offline Contact")}'
+                    '${contact.shortCode != null ? " (${contact.shortCode})" : ""}'
+                    ' · ${summary.activeEntryCount} items',
+                    style: theme.textTheme.bodySmall?.copyWith(
                       color: theme.colorScheme.onSurfaceVariant,
                     ),
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
                   ),
+                  if (summary.pendingResolutionCount > 0) ...[
+                    const SizedBox(height: 4),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 2,
+                      ),
+                      decoration: BoxDecoration(
+                        color: AppColors.secondaryContainerFor(brightness),
+                        borderRadius: BorderRadius.circular(999),
+                      ),
+                      child: Text(
+                        '${summary.pendingResolutionCount} pending',
+                        style: TextStyle(
+                          fontSize: 10,
+                          fontWeight: FontWeight.w700,
+                          color: AppColors.onSecondaryContainerFor(brightness),
+                        ),
+                      ),
+                    ),
+                  ],
                 ],
               ),
-              IconButton(
-                tooltip: contact.isPinned ? 'Unpin contact' : 'Pin contact',
-                visualDensity: VisualDensity.compact,
-                onPressed: onTogglePin,
-                icon: Icon(
-                  contact.isPinned
-                      ? Icons.star_rounded
-                      : Icons.star_outline_rounded,
-                  color: contact.isPinned
-                      ? AppColors.warningAmber
-                      : theme.colorScheme.outline,
+            ),
+            const SizedBox(width: 8),
+            Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
+                Text(
+                  summary.isSettled
+                      ? '৳0'
+                      : Money.format(summary.absBalancePaisa),
+                  style: TextStyle(
+                    fontSize: 14.5,
+                    fontWeight: FontWeight.w800,
+                    fontFeatures: AppColors.tabularFigures,
+                    color: summary.isSettled ? null : accentColor,
+                  ),
                 ),
+                Text(
+                  summary.isSettled
+                      ? 'Settled'
+                      : (summary.isPabo ? 'Pabo (Owes me)' : 'Debo (I owe)'),
+                  style: theme.textTheme.labelSmall?.copyWith(
+                    color: theme.colorScheme.onSurfaceVariant,
+                  ),
+                ),
+              ],
+            ),
+            IconButton(
+              tooltip: contact.isPinned ? 'Unpin contact' : 'Pin contact',
+              visualDensity: VisualDensity.compact,
+              onPressed: onTogglePin,
+              icon: Icon(
+                contact.isPinned
+                    ? Icons.star_rounded
+                    : Icons.star_outline_rounded,
+                color: contact.isPinned
+                    ? warningColor
+                    : theme.colorScheme.outline,
               ),
-            ],
-          ),
+            ),
+          ],
         ),
       ),
     );
@@ -522,12 +538,14 @@ class _SummaryMetricTile extends StatelessWidget {
     required this.value,
     required this.color,
     this.dotColor,
+    this.onDarkHero = false,
   });
 
   final String label;
   final String value;
   final Color color;
   final Color? dotColor;
+  final bool onDarkHero;
 
   @override
   Widget build(BuildContext context) {
@@ -553,7 +571,9 @@ class _SummaryMetricTile extends StatelessWidget {
               child: Text(
                 label,
                 style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                      color: Theme.of(context).colorScheme.onSurfaceVariant,
+                      color: onDarkHero
+                          ? Colors.white.withAlpha(210)
+                          : Theme.of(context).colorScheme.onSurfaceVariant,
                     ),
                 textAlign: TextAlign.center,
                 maxLines: 1,
@@ -570,7 +590,7 @@ class _SummaryMetricTile extends StatelessWidget {
             style: TextStyle(
               fontSize: 17,
               fontWeight: FontWeight.w800,
-              fontFeatures: const [FontFeature.tabularFigures()],
+              fontFeatures: AppColors.tabularFigures,
               color: color,
             ),
             textAlign: TextAlign.center,
