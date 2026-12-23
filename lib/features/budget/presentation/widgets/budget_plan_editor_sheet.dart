@@ -30,6 +30,8 @@ class BudgetPlanEditorSheet extends ConsumerStatefulWidget {
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
+      showDragHandle: false,
+      constraints: const BoxConstraints(maxWidth: 640),
       builder: (ctx) => BudgetPlanEditorSheet(
         initialPlan: plan,
         initialCycleStartDay: cycleStartDay,
@@ -121,7 +123,7 @@ class _BudgetPlanEditorSheetState extends ConsumerState<BudgetPlanEditorSheet> {
       builder: (ctx, scrollCtrl) {
         return Padding(
           padding: EdgeInsets.only(
-            bottom: MediaQuery.of(ctx).viewInsets.bottom,
+            bottom: MediaQuery.viewInsetsOf(ctx).bottom,
           ),
           child: Column(
             children: [

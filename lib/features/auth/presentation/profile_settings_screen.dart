@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -69,6 +71,7 @@ class ProfileSettingsScreen extends ConsumerWidget {
     await showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
+      useSafeArea: true,
       showDragHandle: true,
       builder: (sheetContext) => _EditProfileSheet(user: user),
     );
@@ -103,206 +106,289 @@ class ProfileSettingsScreen extends ConsumerWidget {
       user.nightlyReminderMinute,
     );
 
+    final theme = Theme.of(context);
+    final brightness = theme.brightness;
+    final accentColor = AppColors.accentFor(brightness);
+    final warningColor = AppColors.warningFor(brightness);
+    final deboColor = AppColors.deboFor(brightness);
+
     return Scaffold(
       appBar: AppBar(title: const Text('Hostel ID, QR & Reminders')),
-      body: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 12, 16, 32),
-        children: [
-          Card(
-            child: Padding(
-              padding: const EdgeInsets.all(20),
-              child: Column(
-                children: [
-                  Text(
-                    user.displayName,
-                    style: Theme.of(context)
-                        .textTheme
-                        .titleLarge
-                        ?.copyWith(fontWeight: FontWeight.w800),
-                  ),
-                  const SizedBox(height: 4),
-                  Text('Hostel Connect Code: ${user.shortCode}'),
-                  const SizedBox(height: 16),
-                  Container(
-                    padding: const EdgeInsets.all(12),
-                    decoration: BoxDecoration(
-                      color: Colors.white,
-                      borderRadius: BorderRadius.circular(16),
+      body: SafeArea(
+        top: false,
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final horizontalPadding = math.max(
+              16.0,
+              (constraints.maxWidth - 680.0) / 2,
+            );
+
+            return ListView(
+              padding: EdgeInsets.fromLTRB(
+                horizontalPadding,
+                12,
+                horizontalPadding,
+                36,
+              ),
+              children: [
+                Card(
+                  child: Padding(
+                    padding: const EdgeInsets.all(20),
+                    child: Column(
+                      children: [
+                        Text(
+                          user.displayName,
+                          textAlign: TextAlign.center,
+                          style: theme.textTheme.titleLarge?.copyWith(
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                        const SizedBox(height: 6),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 10,
+                            vertical: 4,
+                          ),
+                          decoration: BoxDecoration(
+                            color: accentColor.withAlpha(22),
+                            borderRadius: BorderRadius.circular(20),
+                            border: Border.all(
+                              color: accentColor.withAlpha(65),
+                            ),
+                          ),
+                          child: Text(
+                            'Hostel Connect Code: ${user.shortCode}',
+                            style: TextStyle(
+                              fontSize: 12.5,
+                              fontWeight: FontWeight.w700,
+                              fontFeatures: AppColors.tabularFigures,
+                              color: accentColor,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 16),
+                        Container(
+                          padding: const EdgeInsets.all(14),
+                          decoration: BoxDecoration(
+                            color: Colors.white,
+                            borderRadius: BorderRadius.circular(18),
+                            border: Border.all(
+                              color: AppColors.lightHairlineBorder,
+                            ),
+                          ),
+                          child: QrImageView(
+                            data: qrPayload,
+                            size: 176,
+                          ),
+                        ),
+                        const SizedBox(height: 16),
+                        Wrap(
+                          spacing: 10,
+                          runSpacing: 10,
+                          alignment: WrapAlignment.center,
+                          children: [
+                            OutlinedButton.icon(
+                              onPressed: () {
+                                Clipboard.setData(
+                                  ClipboardData(text: user.shortCode),
+                                );
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  SnackBar(
+                                    content: Text(
+                                      'Copied Hostel Code ${user.shortCode}',
+                                    ),
+                                  ),
+                                );
+                              },
+                              icon: const Icon(Icons.copy_rounded, size: 18),
+                              label: Text('Copy Code (${user.shortCode})'),
+                            ),
+                            FilledButton.icon(
+                              onPressed: () =>
+                                  context.push('/settings/scan-qr'),
+                              icon: const Icon(
+                                Icons.qr_code_scanner_rounded,
+                                size: 18,
+                              ),
+                              label: const Text('Scan Roommate QR'),
+                            ),
+                          ],
+                        ),
+                      ],
                     ),
-                    child: QrImageView(
-                      data: qrPayload,
-                      size: 180,
-                    ),
                   ),
-                  const SizedBox(height: 14),
-                  Wrap(
-                    spacing: 10,
-                    runSpacing: 10,
-                    alignment: WrapAlignment.center,
+                ),
+                const SizedBox(height: 14),
+                Card(
+                  child: Column(
                     children: [
-                      OutlinedButton.icon(
-                        onPressed: () {
-                          Clipboard.setData(
-                            ClipboardData(text: user.shortCode),
-                          );
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            SnackBar(
-                              content: Text(
-                                'Copied Hostel Code ${user.shortCode}',
+                      SwitchListTile(
+                        value: user.nightlyReminderEnabled,
+                        title: const Text(
+                          'Nightly Anti-Forgetting Reminder',
+                          style: TextStyle(fontWeight: FontWeight.w600),
+                        ),
+                        subtitle: Text(
+                          user.nightlyReminderEnabled
+                              ? 'Daily at $reminderTimeLabel: "Forgot any ৳40/৳50 today?"'
+                              : 'Reminders paused — tap to enable daily check-in',
+                        ),
+                        onChanged: (enabled) =>
+                            _toggleReminder(context, ref, user, enabled),
+                      ),
+                      const Divider(height: 1),
+                      ListTile(
+                        leading: Icon(
+                          Icons.schedule_rounded,
+                          color: accentColor,
+                        ),
+                        title: const Text('Reminder Time'),
+                        subtitle: Text(
+                          reminderTimeLabel,
+                          style: const TextStyle(
+                            fontFeatures: AppColors.tabularFigures,
+                          ),
+                        ),
+                        trailing: TextButton(
+                          onPressed: () =>
+                              _pickReminderTime(context, ref, user),
+                          child: const Text('Change'),
+                        ),
+                        onTap: () => _pickReminderTime(context, ref, user),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 14),
+                Card(
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 6),
+                    child: Column(
+                      children: [
+                        ListTile(
+                          leading: const Icon(Icons.person_outline_rounded),
+                          title: const Text('Display Name'),
+                          subtitle: Text(
+                            user.displayName,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                        const Divider(height: 1),
+                        ListTile(
+                          leading: const Icon(Icons.phone_outlined),
+                          title: const Text('Phone Number'),
+                          subtitle: Text(
+                            user.phoneNormalized ?? 'Not set',
+                            style: const TextStyle(
+                              fontFeatures: AppColors.tabularFigures,
+                            ),
+                          ),
+                        ),
+                        const Divider(height: 1),
+                        ListTile(
+                          leading: const Icon(
+                            Icons.phone_android_rounded,
+                            color: AppColors.bkashPink,
+                          ),
+                          title: const Text('Receipt bKash Number'),
+                          subtitle: Text(
+                            user.bkashNumber ?? 'Not set',
+                            style: const TextStyle(
+                              fontFeatures: AppColors.tabularFigures,
+                            ),
+                          ),
+                        ),
+                        const Divider(height: 1),
+                        ListTile(
+                          leading: const Icon(
+                            Icons.account_balance_wallet_outlined,
+                            color: AppColors.nagadOrange,
+                          ),
+                          title: const Text('Receipt Nagad Number'),
+                          subtitle: Text(
+                            user.nagadNumber ?? 'Not set',
+                            style: const TextStyle(
+                              fontFeatures: AppColors.tabularFigures,
+                            ),
+                          ),
+                        ),
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+                          child: SizedBox(
+                            width: double.infinity,
+                            child: OutlinedButton.icon(
+                              onPressed: () =>
+                                  _openEditProfileSheet(context, ref, user),
+                              icon: const Icon(Icons.edit_rounded),
+                              label: const Text(
+                                'Edit Profile & Payment Numbers',
                               ),
                             ),
-                          );
-                        },
-                        icon: const Icon(Icons.copy_rounded),
-                        label: Text('Copy Code (${user.shortCode})'),
-                      ),
-                      FilledButton.icon(
-                        onPressed: () => context.push('/settings/scan-qr'),
-                        icon: const Icon(Icons.qr_code_scanner_rounded),
-                        label: const Text('Scan Roommate QR'),
-                      ),
-                    ],
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
-                ],
-              ),
-            ),
-          ),
-          const SizedBox(height: 14),
-          Card(
-            child: Column(
-              children: [
-                SwitchListTile(
-                  value: user.nightlyReminderEnabled,
-                  title: const Text(
-                    'Nightly Anti-Forgetting Reminder',
-                    style: TextStyle(fontWeight: FontWeight.w600),
-                  ),
-                  subtitle: Text(
-                    user.nightlyReminderEnabled
-                        ? 'Daily at $reminderTimeLabel: "Forgot any ৳40/৳50 today?"'
-                        : 'Reminders paused — tap to enable daily check-in',
-                  ),
-                  onChanged: (enabled) =>
-                      _toggleReminder(context, ref, user, enabled),
                 ),
-                const Divider(height: 1),
-                ListTile(
-                  leading: const Icon(Icons.schedule_rounded),
-                  title: const Text('Reminder Time'),
-                  subtitle: Text(reminderTimeLabel),
-                  trailing: TextButton(
-                    onPressed: () => _pickReminderTime(context, ref, user),
-                    child: const Text('Change'),
+                const SizedBox(height: 14),
+                Card(
+                  child: Padding(
+                    padding: const EdgeInsets.all(16),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Row(
+                          children: [
+                            Icon(
+                              env.isDemoMode || demoOverride
+                                  ? Icons.science_outlined
+                                  : Icons.cloud_done_outlined,
+                              color: env.isDemoMode || demoOverride
+                                  ? warningColor
+                                  : accentColor,
+                            ),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: Text(
+                                env.isDemoMode || demoOverride
+                                    ? 'Active Mode: Hostel Demo Mode'
+                                    : 'Active Mode: Firebase Spark Sync',
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 12),
+                        OutlinedButton.icon(
+                          onPressed: () => _handleSignOut(context, ref),
+                          icon: Icon(
+                            Icons.logout_rounded,
+                            color: deboColor,
+                          ),
+                          label: Text(
+                            'Sign Out',
+                            style: TextStyle(
+                              color: deboColor,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                          style: OutlinedButton.styleFrom(
+                            side: BorderSide(
+                              color: deboColor.withAlpha(120),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
-                  onTap: () => _pickReminderTime(context, ref, user),
                 ),
               ],
-            ),
-          ),
-          const SizedBox(height: 14),
-          Card(
-            child: Padding(
-              padding: const EdgeInsets.symmetric(vertical: 6),
-              child: Column(
-                children: [
-                  ListTile(
-                    leading: const Icon(Icons.person_outline_rounded),
-                    title: const Text('Display Name'),
-                    subtitle: Text(user.displayName),
-                  ),
-                  const Divider(height: 1),
-                  ListTile(
-                    leading: const Icon(Icons.phone_outlined),
-                    title: const Text('Phone Number'),
-                    subtitle: Text(user.phoneNormalized ?? 'Not set'),
-                  ),
-                  const Divider(height: 1),
-                  ListTile(
-                    leading: const Icon(
-                      Icons.phone_android_rounded,
-                      color: AppColors.bkashPink,
-                    ),
-                    title: const Text('Receipt bKash Number'),
-                    subtitle: Text(user.bkashNumber ?? 'Not set'),
-                  ),
-                  const Divider(height: 1),
-                  ListTile(
-                    leading: const Icon(
-                      Icons.account_balance_wallet_outlined,
-                      color: AppColors.nagadOrange,
-                    ),
-                    title: const Text('Receipt Nagad Number'),
-                    subtitle: Text(user.nagadNumber ?? 'Not set'),
-                  ),
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
-                    child: SizedBox(
-                      width: double.infinity,
-                      child: OutlinedButton.icon(
-                        onPressed: () =>
-                            _openEditProfileSheet(context, ref, user),
-                        icon: const Icon(Icons.edit_rounded),
-                        label: const Text('Edit Profile & Payment Numbers'),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-          const SizedBox(height: 14),
-          Card(
-            child: Padding(
-              padding: const EdgeInsets.all(16),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Row(
-                    children: [
-                      Icon(
-                        env.isDemoMode || demoOverride
-                            ? Icons.science_outlined
-                            : Icons.cloud_done_outlined,
-                        color: env.isDemoMode || demoOverride
-                            ? AppColors.warningAmber
-                            : AppColors.accentTeal,
-                      ),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: Text(
-                          env.isDemoMode || demoOverride
-                              ? 'Active Mode: Hostel Demo Mode'
-                              : 'Active Mode: Firebase Spark Sync',
-                          style: const TextStyle(fontWeight: FontWeight.w600),
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 12),
-                  OutlinedButton.icon(
-                    onPressed: () => _handleSignOut(context, ref),
-                    icon: const Icon(
-                      Icons.logout_rounded,
-                      color: AppColors.deboCoral,
-                    ),
-                    label: const Text(
-                      'Sign Out',
-                      style: TextStyle(
-                        color: AppColors.deboCoral,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                    style: OutlinedButton.styleFrom(
-                      side: BorderSide(
-                        color: AppColors.deboCoral.withAlpha(120),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ],
+            );
+          },
+        ),
       ),
     );
   }
@@ -392,75 +478,84 @@ class _EditProfileSheetState extends ConsumerState<_EditProfileSheet> {
 
   @override
   Widget build(BuildContext context) {
-    final bottomInset = MediaQuery.of(context).viewInsets.bottom;
+    final bottomInset = MediaQuery.viewInsetsOf(context).bottom;
     return Padding(
       padding: EdgeInsets.fromLTRB(20, 4, 20, bottomInset + 20),
-      child: SingleChildScrollView(
-        child: Form(
-          key: _formKey,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Text(
-                'Edit Profile & Receipt Numbers',
-                style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                      fontWeight: FontWeight.w800,
+      child: Center(
+        widthFactor: 1,
+        heightFactor: 1,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 520),
+          child: SingleChildScrollView(
+            child: Form(
+              key: _formKey,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text(
+                    'Edit Profile & Receipt Numbers',
+                    style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                          fontWeight: FontWeight.w800,
+                        ),
+                  ),
+                  const SizedBox(height: 14),
+                  TextFormField(
+                    controller: _nameCtrl,
+                    decoration: const InputDecoration(
+                      labelText: 'Display Name',
+                      prefixIcon: Icon(Icons.badge_outlined),
                     ),
+                    validator: (value) {
+                      final trimmed = value?.trim() ?? '';
+                      if (trimmed.isEmpty) {
+                        return 'Display name cannot be empty';
+                      }
+                      if (trimmed.length > 60) return 'Max 60 characters';
+                      return null;
+                    },
+                  ),
+                  const SizedBox(height: 12),
+                  TextFormField(
+                    controller: _phoneCtrl,
+                    keyboardType: TextInputType.phone,
+                    decoration: const InputDecoration(
+                      labelText: 'BD Phone Number',
+                      hintText: '017XXXXXXXX',
+                      prefixIcon: Icon(Icons.phone_outlined),
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  TextFormField(
+                    controller: _bkashCtrl,
+                    keyboardType: TextInputType.phone,
+                    decoration: const InputDecoration(
+                      labelText: 'Receipt bKash Number',
+                      hintText: '017XXXXXXXX',
+                      prefixIcon: Icon(Icons.phone_android_rounded),
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  TextFormField(
+                    controller: _nagadCtrl,
+                    keyboardType: TextInputType.phone,
+                    decoration: const InputDecoration(
+                      labelText: 'Receipt Nagad Number',
+                      hintText: '017XXXXXXXX',
+                      prefixIcon: Icon(Icons.account_balance_wallet_outlined),
+                    ),
+                  ),
+                  const SizedBox(height: 18),
+                  FilledButton(
+                    onPressed: _saving ? null : _save,
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 12),
+                      child: Text(_saving ? 'Saving...' : 'Save Profile'),
+                    ),
+                  ),
+                ],
               ),
-              const SizedBox(height: 14),
-              TextFormField(
-                controller: _nameCtrl,
-                decoration: const InputDecoration(
-                  labelText: 'Display Name',
-                  prefixIcon: Icon(Icons.badge_outlined),
-                ),
-                validator: (value) {
-                  final trimmed = value?.trim() ?? '';
-                  if (trimmed.isEmpty) return 'Display name cannot be empty';
-                  if (trimmed.length > 60) return 'Max 60 characters';
-                  return null;
-                },
-              ),
-              const SizedBox(height: 12),
-              TextFormField(
-                controller: _phoneCtrl,
-                keyboardType: TextInputType.phone,
-                decoration: const InputDecoration(
-                  labelText: 'BD Phone Number',
-                  hintText: '017XXXXXXXX',
-                  prefixIcon: Icon(Icons.phone_outlined),
-                ),
-              ),
-              const SizedBox(height: 12),
-              TextFormField(
-                controller: _bkashCtrl,
-                keyboardType: TextInputType.phone,
-                decoration: const InputDecoration(
-                  labelText: 'Receipt bKash Number',
-                  hintText: '017XXXXXXXX',
-                  prefixIcon: Icon(Icons.phone_android_rounded),
-                ),
-              ),
-              const SizedBox(height: 12),
-              TextFormField(
-                controller: _nagadCtrl,
-                keyboardType: TextInputType.phone,
-                decoration: const InputDecoration(
-                  labelText: 'Receipt Nagad Number',
-                  hintText: '017XXXXXXXX',
-                  prefixIcon: Icon(Icons.account_balance_wallet_outlined),
-                ),
-              ),
-              const SizedBox(height: 18),
-              FilledButton(
-                onPressed: _saving ? null : _save,
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 12),
-                  child: Text(_saving ? 'Saving...' : 'Save Profile'),
-                ),
-              ),
-            ],
+            ),
           ),
         ),
       ),

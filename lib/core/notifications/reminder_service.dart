@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
@@ -5,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:timezone/data/latest.dart' as tz_data;
 import 'package:timezone/timezone.dart' as tz;
 
+import '../../data/providers/repository_providers.dart';
 import '../../domain/models/app_user.dart';
 
 /// Offline-first local reminder service for HisabMate's Nightly 10:00 PM
@@ -32,14 +35,22 @@ class ReminderService {
   final FlutterLocalNotificationsPlugin _plugin;
   bool _timeZonesInitialized = false;
   bool _pluginInitialized = false;
+  Future<void>? _initInFlight;
+  int _syncGeneration = 0;
+  int _syncInvocationCount = 0;
 
+  String? _lastSyncedUid;
   bool? _lastSyncedEnabled;
   int? _lastSyncedHour;
   int? _lastSyncedMinute;
 
+  String? get lastSyncedUid => _lastSyncedUid;
   bool? get lastSyncedEnabled => _lastSyncedEnabled;
   int? get lastSyncedHour => _lastSyncedHour;
   int? get lastSyncedMinute => _lastSyncedMinute;
+
+  @visibleForTesting
+  int get syncInvocationCount => _syncInvocationCount;
 
   /// Ensures timezone database is initialized once per process and binds
   /// [tz.local] to the device's local timezone offset (preferring `Asia/Dhaka`
@@ -113,7 +124,23 @@ class ReminderService {
   Future<void> ensureInitialized() async {
     ensureTimeZonesInitialized();
     if (_pluginInitialized) return;
+    final inFlight = _initInFlight;
+    if (inFlight != null) {
+      return inFlight;
+    }
 
+    final future = _performInitialize();
+    _initInFlight = future;
+    try {
+      await future;
+    } finally {
+      if (identical(_initInFlight, future)) {
+        _initInFlight = null;
+      }
+    }
+  }
+
+  Future<void> _performInitialize() async {
     try {
       const settings = InitializationSettings(
         android: AndroidInitializationSettings('@mipmap/ic_launcher'),
@@ -145,11 +172,14 @@ class ReminderService {
     int hour = defaultHour,
     int minute = defaultMinute,
   }) async {
+    final myGeneration = ++_syncGeneration;
     _lastSyncedEnabled = true;
     _lastSyncedHour = hour;
     _lastSyncedMinute = minute;
 
     await ensureInitialized();
+    if (_syncGeneration != myGeneration) return;
+
     final scheduledDate = computeNextScheduleDate(hour: hour, minute: minute);
 
     const details = NotificationDetails(
@@ -167,6 +197,8 @@ class ReminderService {
 
     try {
       await _plugin.cancel(id: nightlyReminderId);
+      if (_syncGeneration != myGeneration) return;
+
       await _plugin.zonedSchedule(
         id: nightlyReminderId,
         scheduledDate: scheduledDate,
@@ -188,9 +220,11 @@ class ReminderService {
 
   /// Cancels the recurring nightly reminder notification.
   Future<void> cancelNightlyReminder() async {
+    final myGeneration = ++_syncGeneration;
     _lastSyncedEnabled = false;
     try {
       await _plugin.cancel(id: nightlyReminderId);
+      if (_syncGeneration != myGeneration) return;
     } on MissingPluginException {
       // Safe no-op in headless widget tests.
     } on UnimplementedError {
@@ -200,8 +234,24 @@ class ReminderService {
     }
   }
 
+  /// Clears cached session identity so sign-out / account switches re-sync cleanly.
+  void clearSyncedSession() {
+    _lastSyncedUid = null;
+    _syncGeneration++;
+  }
+
   /// Synchronizes scheduled notifications with the user's persisted preferences.
-  Future<void> syncWithUser(AppUser user) async {
+  Future<void> syncWithUser(AppUser user, {bool force = false}) async {
+    if (!force &&
+        _lastSyncedUid == user.uid &&
+        _lastSyncedEnabled == user.nightlyReminderEnabled &&
+        _lastSyncedHour == user.nightlyReminderHour &&
+        _lastSyncedMinute == user.nightlyReminderMinute) {
+      return;
+    }
+
+    _syncInvocationCount++;
+    _lastSyncedUid = user.uid;
     _lastSyncedEnabled = user.nightlyReminderEnabled;
     _lastSyncedHour = user.nightlyReminderHour;
     _lastSyncedMinute = user.nightlyReminderMinute;
@@ -219,4 +269,23 @@ class ReminderService {
 
 final reminderServiceProvider = Provider<ReminderService>((ref) {
   return ReminderService();
+});
+
+final reminderStartupSyncProvider = Provider<void>((ref) {
+  ref.listen<AsyncValue<AppUser?>>(
+    currentUserProvider,
+    (_, next) {
+      final reminder = ref.read(reminderServiceProvider);
+      switch (next) {
+        case AsyncData(:final value) when value != null:
+          unawaited(reminder.syncWithUser(value));
+        case AsyncData(:final value) when value == null:
+          reminder.clearSyncedSession();
+          unawaited(reminder.cancelNightlyReminder());
+        default:
+          break;
+      }
+    },
+    fireImmediately: true,
+  );
 });

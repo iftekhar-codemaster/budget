@@ -133,305 +133,358 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
+    final brightness = theme.brightness;
+    final deboColor = AppColors.deboFor(brightness);
+    final warningColor = AppColors.warningFor(brightness);
 
-    return Scaffold(
-      body: SafeArea(
-        child: Center(
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 440),
+    final heroBanner = Container(
+      padding: const EdgeInsets.all(22),
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          colors: [
+            AppColors.primarySeed,
+            AppColors.accentTeal.withAlpha(220),
+          ],
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+        ),
+        borderRadius: BorderRadius.circular(22),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Container(
+                padding: const EdgeInsets.all(10),
+                decoration: BoxDecoration(
+                  color: Colors.white.withAlpha(38),
+                  borderRadius: BorderRadius.circular(14),
+                ),
+                child: const Icon(
+                  Icons.account_balance_wallet_rounded,
+                  color: Colors.white,
+                  size: 28,
+                ),
+              ),
+              const SizedBox(width: 12),
+              const Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'HisabMate',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: Colors.white,
+                        fontSize: 26,
+                        fontWeight: FontWeight.w800,
+                        letterSpacing: -0.5,
+                      ),
+                    ),
+                    Text(
+                      'Hostel Ledger • Offline-First',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: Colors.white70,
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 14),
+          const Text(
+            'Never lose track of ৳40 tong tea or ৳50 rickshaw loans. Sync 1-on-1 Pabo/Debo, bKash/Nagad wallets, and your monthly hostel budget.',
+            style: TextStyle(
+              color: Colors.white,
+              fontSize: 13.5,
+              height: 1.45,
+            ),
+          ),
+        ],
+      ),
+    );
+
+    final authControls = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (_errorMessage != null) ...[
+          Container(
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              color: deboColor.withAlpha(24),
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(
+                color: deboColor.withAlpha(110),
+              ),
+            ),
+            child: Row(
+              children: [
+                Icon(
+                  Icons.error_outline_rounded,
+                  color: deboColor,
+                  size: 20,
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    _errorMessage!,
+                    style: TextStyle(
+                      color: deboColor,
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 14),
+        ],
+        FilledButton.icon(
+          onPressed: _isBusy ? null : _handleGoogleSignIn,
+          icon: const Icon(Icons.login_rounded),
+          label: const Padding(
+            padding: EdgeInsets.symmetric(vertical: 14),
+            child: Text(
+              'Continue with Google',
+              style: TextStyle(fontWeight: FontWeight.w700),
+            ),
+          ),
+        ),
+        const SizedBox(height: 16),
+        Card(
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Form(
+              key: _formKey,
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Container(
-                    padding: const EdgeInsets.all(20),
-                    decoration: BoxDecoration(
-                      gradient: LinearGradient(
-                        colors: [
-                          AppColors.primarySeed,
-                          AppColors.accentTeal.withAlpha(220),
-                        ],
-                        begin: Alignment.topLeft,
-                        end: Alignment.bottomRight,
+                  SegmentedButton<bool>(
+                    showSelectedIcon: false,
+                    segments: const <ButtonSegment<bool>>[
+                      ButtonSegment<bool>(
+                        value: false,
+                        label: Text(
+                          'Sign in',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                        icon: Icon(Icons.mail_outline_rounded, size: 18),
                       ),
-                      borderRadius: BorderRadius.circular(22),
-                    ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(
-                          children: [
-                            Container(
-                              padding: const EdgeInsets.all(10),
-                              decoration: BoxDecoration(
-                                color: Colors.white.withAlpha(38),
-                                borderRadius: BorderRadius.circular(14),
-                              ),
-                              child: const Icon(
-                                Icons.account_balance_wallet_rounded,
-                                color: Colors.white,
-                                size: 28,
-                              ),
-                            ),
-                            const SizedBox(width: 12),
-                            const Expanded(
-                              child: Text(
-                                'HisabMate',
-                                style: TextStyle(
-                                  color: Colors.white,
-                                  fontSize: 26,
-                                  fontWeight: FontWeight.w800,
-                                  letterSpacing: -0.5,
-                                ),
-                              ),
-                            ),
-                          ],
+                      ButtonSegment<bool>(
+                        value: true,
+                        label: Text(
+                          'Register',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
                         ),
-                        const SizedBox(height: 12),
-                        const Text(
-                          'Never lose track of ৳40 tong tea or ৳50 rickshaw loans. Sync 1-on-1 Pabo/Debo, bKash/Nagad wallets, and your monthly hostel budget.',
-                          style: TextStyle(
-                            color: Colors.white,
-                            fontSize: 13.5,
-                            height: 1.4,
-                          ),
-                        ),
-                      ],
-                    ),
+                        icon: Icon(Icons.person_add_alt_1_rounded, size: 18),
+                      ),
+                    ],
+                    selected: <bool>{_isRegisterMode},
+                    onSelectionChanged: _isBusy
+                        ? null
+                        : (selection) {
+                            setState(() {
+                              _isRegisterMode = selection.first;
+                              _errorMessage = null;
+                            });
+                          },
                   ),
-                  const SizedBox(height: 18),
-                  if (_errorMessage != null) ...[
-                    Container(
-                      padding: const EdgeInsets.all(12),
-                      decoration: BoxDecoration(
-                        color: AppColors.deboCoral.withAlpha(28),
-                        borderRadius: BorderRadius.circular(12),
-                        border: Border.all(
-                          color: AppColors.deboCoral.withAlpha(110),
-                        ),
+                  const SizedBox(height: 14),
+                  if (_isRegisterMode) ...[
+                    TextFormField(
+                      controller: _displayNameCtrl,
+                      textInputAction: TextInputAction.next,
+                      decoration: const InputDecoration(
+                        labelText: 'Display Name',
+                        hintText: 'e.g. Iftekhar (Room 304)',
+                        prefixIcon: Icon(Icons.badge_outlined),
                       ),
-                      child: Row(
-                        children: [
-                          const Icon(
-                            Icons.error_outline_rounded,
-                            color: AppColors.deboCoral,
-                            size: 20,
-                          ),
-                          const SizedBox(width: 10),
-                          Expanded(
-                            child: Text(
-                              _errorMessage!,
-                              style: const TextStyle(
-                                color: AppColors.deboCoral,
-                                fontSize: 13,
-                                fontWeight: FontWeight.w600,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
+                      validator: (value) {
+                        if (!_isRegisterMode) return null;
+                        final trimmed = value?.trim() ?? '';
+                        if (trimmed.isEmpty) {
+                          return 'Enter your display name';
+                        }
+                        if (trimmed.length > 60) {
+                          return 'Keep name under 60 characters';
+                        }
+                        return null;
+                      },
                     ),
-                    const SizedBox(height: 14),
+                    const SizedBox(height: 12),
                   ],
-                  FilledButton.icon(
-                    onPressed: _isBusy ? null : _handleGoogleSignIn,
-                    icon: const Icon(Icons.login_rounded),
-                    label: const Padding(
-                      padding: EdgeInsets.symmetric(vertical: 14),
-                      child: Text(
-                        'Continue with Google',
-                        style: TextStyle(fontWeight: FontWeight.w700),
-                      ),
+                  TextFormField(
+                    controller: _emailCtrl,
+                    keyboardType: TextInputType.emailAddress,
+                    textInputAction: TextInputAction.next,
+                    decoration: const InputDecoration(
+                      labelText: 'Email',
+                      hintText: 'you@hostel.edu.bd',
+                      prefixIcon: Icon(Icons.alternate_email_rounded),
                     ),
+                    validator: (value) {
+                      final trimmed = value?.trim() ?? '';
+                      if (trimmed.isEmpty || !trimmed.contains('@')) {
+                        return 'Enter a valid email address';
+                      }
+                      return null;
+                    },
                   ),
-                  const SizedBox(height: 16),
-                  Card(
-                    child: Padding(
-                      padding: const EdgeInsets.all(16),
-                      child: Form(
-                        key: _formKey,
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            SegmentedButton<bool>(
-                              segments: const <ButtonSegment<bool>>[
-                                ButtonSegment<bool>(
-                                  value: false,
-                                  label: Text('Sign in'),
-                                  icon: Icon(Icons.mail_outline_rounded),
-                                ),
-                                ButtonSegment<bool>(
-                                  value: true,
-                                  label: Text('Register'),
-                                  icon: Icon(Icons.person_add_alt_1_rounded),
-                                ),
-                              ],
-                              selected: <bool>{_isRegisterMode},
-                              onSelectionChanged: _isBusy
-                                  ? null
-                                  : (selection) {
-                                      setState(() {
-                                        _isRegisterMode = selection.first;
-                                        _errorMessage = null;
-                                      });
-                                    },
-                            ),
-                            const SizedBox(height: 14),
-                            if (_isRegisterMode) ...[
-                              TextFormField(
-                                controller: _displayNameCtrl,
-                                textInputAction: TextInputAction.next,
-                                decoration: const InputDecoration(
-                                  labelText: 'Display Name',
-                                  hintText: 'e.g. Iftekhar (Room 304)',
-                                  prefixIcon: Icon(Icons.badge_outlined),
-                                ),
-                                validator: (value) {
-                                  if (!_isRegisterMode) return null;
-                                  final trimmed = value?.trim() ?? '';
-                                  if (trimmed.isEmpty) {
-                                    return 'Enter your display name';
-                                  }
-                                  if (trimmed.length > 60) {
-                                    return 'Keep name under 60 characters';
-                                  }
-                                  return null;
-                                },
-                              ),
-                              const SizedBox(height: 12),
-                            ],
-                            TextFormField(
-                              controller: _emailCtrl,
-                              keyboardType: TextInputType.emailAddress,
-                              textInputAction: TextInputAction.next,
-                              decoration: const InputDecoration(
-                                labelText: 'Email',
-                                hintText: 'you@hostel.edu.bd',
-                                prefixIcon: Icon(Icons.alternate_email_rounded),
-                              ),
-                              validator: (value) {
-                                final trimmed = value?.trim() ?? '';
-                                if (trimmed.isEmpty || !trimmed.contains('@')) {
-                                  return 'Enter a valid email address';
-                                }
-                                return null;
-                              },
-                            ),
-                            const SizedBox(height: 12),
-                            TextFormField(
-                              controller: _passwordCtrl,
-                              obscureText: _obscurePassword,
-                              textInputAction: _isRegisterMode
-                                  ? TextInputAction.next
-                                  : TextInputAction.done,
-                              decoration: InputDecoration(
-                                labelText: 'Password',
-                                prefixIcon: const Icon(Icons.lock_outline_rounded),
-                                suffixIcon: IconButton(
-                                  onPressed: () {
-                                    setState(() {
-                                      _obscurePassword = !_obscurePassword;
-                                    });
-                                  },
-                                  icon: Icon(
-                                    _obscurePassword
-                                        ? Icons.visibility_outlined
-                                        : Icons.visibility_off_outlined,
-                                  ),
-                                ),
-                              ),
-                              validator: (value) {
-                                if ((value ?? '').length < 6) {
-                                  return 'Password must be at least 6 characters';
-                                }
-                                return null;
-                              },
-                            ),
-                            if (_isRegisterMode) ...[
-                              const SizedBox(height: 12),
-                              TextFormField(
-                                controller: _phoneCtrl,
-                                keyboardType: TextInputType.phone,
-                                textInputAction: TextInputAction.next,
-                                decoration: const InputDecoration(
-                                  labelText: 'BD Phone (Optional)',
-                                  hintText: '017XXXXXXXX',
-                                  prefixIcon: Icon(Icons.phone_outlined),
-                                ),
-                              ),
-                              const SizedBox(height: 12),
-                              TextFormField(
-                                controller: _bkashCtrl,
-                                keyboardType: TextInputType.phone,
-                                textInputAction: TextInputAction.done,
-                                decoration: const InputDecoration(
-                                  labelText: 'bKash Receipt Number (Optional)',
-                                  hintText: '017XXXXXXXX',
-                                  prefixIcon: Icon(Icons.payments_outlined),
-                                ),
-                              ),
-                            ],
-                            const SizedBox(height: 16),
-                            ElevatedButton(
-                              onPressed: _isBusy ? null : _handleEmailSubmit,
-                              child: Padding(
-                                padding: const EdgeInsets.symmetric(vertical: 12),
-                                child: _isBusy
-                                    ? const SizedBox(
-                                        height: 20,
-                                        width: 20,
-                                        child: CircularProgressIndicator(
-                                          strokeWidth: 2,
-                                        ),
-                                      )
-                                    : Text(
-                                        _isRegisterMode
-                                            ? 'Create Account with Email'
-                                            : 'Sign in with Email',
-                                        style: const TextStyle(
-                                          fontWeight: FontWeight.w700,
-                                        ),
-                                      ),
-                              ),
-                            ),
-                          ],
+                  const SizedBox(height: 12),
+                  TextFormField(
+                    controller: _passwordCtrl,
+                    obscureText: _obscurePassword,
+                    textInputAction: _isRegisterMode
+                        ? TextInputAction.next
+                        : TextInputAction.done,
+                    decoration: InputDecoration(
+                      labelText: 'Password',
+                      prefixIcon: const Icon(Icons.lock_outline_rounded),
+                      suffixIcon: IconButton(
+                        onPressed: () {
+                          setState(() {
+                            _obscurePassword = !_obscurePassword;
+                          });
+                        },
+                        icon: Icon(
+                          _obscurePassword
+                              ? Icons.visibility_outlined
+                              : Icons.visibility_off_outlined,
                         ),
                       ),
                     ),
+                    validator: (value) {
+                      if ((value ?? '').length < 6) {
+                        return 'Password must be at least 6 characters';
+                      }
+                      return null;
+                    },
                   ),
+                  if (_isRegisterMode) ...[
+                    const SizedBox(height: 12),
+                    TextFormField(
+                      controller: _phoneCtrl,
+                      keyboardType: TextInputType.phone,
+                      textInputAction: TextInputAction.next,
+                      decoration: const InputDecoration(
+                        labelText: 'BD Phone (Optional)',
+                        hintText: '017XXXXXXXX',
+                        prefixIcon: Icon(Icons.phone_outlined),
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    TextFormField(
+                      controller: _bkashCtrl,
+                      keyboardType: TextInputType.phone,
+                      textInputAction: TextInputAction.done,
+                      decoration: const InputDecoration(
+                        labelText: 'bKash Receipt Number (Optional)',
+                        hintText: '017XXXXXXXX',
+                        prefixIcon: Icon(Icons.payments_outlined),
+                      ),
+                    ),
+                  ],
                   const SizedBox(height: 16),
-                  OutlinedButton.icon(
-                    onPressed: _isBusy ? null : _handleDemoMode,
-                    icon: const Icon(
-                      Icons.bolt_rounded,
-                      color: AppColors.warningAmber,
-                    ),
-                    label: const Padding(
-                      padding: EdgeInsets.symmetric(vertical: 12),
-                      child: Text(
-                        'Try Instant Hostel Demo Mode',
-                        style: TextStyle(fontWeight: FontWeight.w700),
-                      ),
-                    ),
-                    style: OutlinedButton.styleFrom(
-                      side: BorderSide(
-                        color: AppColors.warningAmber.withAlpha(160),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  Text(
-                    'Offline-first • 100% Free Firebase Spark Tier • No OTP fees',
-                    textAlign: TextAlign.center,
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: colorScheme.onSurfaceVariant,
+                  ElevatedButton(
+                    onPressed: _isBusy ? null : _handleEmailSubmit,
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 12),
+                      child: _isBusy
+                          ? const SizedBox(
+                              height: 20,
+                              width: 20,
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2,
+                              ),
+                            )
+                          : Text(
+                              _isRegisterMode
+                                  ? 'Create Account with Email'
+                                  : 'Sign in with Email',
+                              style: const TextStyle(
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
                     ),
                   ),
                 ],
               ),
             ),
           ),
+        ),
+        const SizedBox(height: 16),
+        OutlinedButton.icon(
+          onPressed: _isBusy ? null : _handleDemoMode,
+          icon: Icon(
+            Icons.bolt_rounded,
+            color: warningColor,
+          ),
+          label: const Padding(
+            padding: EdgeInsets.symmetric(vertical: 12),
+            child: Text(
+              'Try Instant Hostel Demo Mode',
+              style: TextStyle(fontWeight: FontWeight.w700),
+            ),
+          ),
+          style: OutlinedButton.styleFrom(
+            side: BorderSide(
+              color: warningColor.withAlpha(160),
+            ),
+          ),
+        ),
+        const SizedBox(height: 10),
+        Text(
+          'Offline-first • 100% Free Firebase Spark Tier • No OTP fees',
+          textAlign: TextAlign.center,
+          style: theme.textTheme.bodySmall?.copyWith(
+            color: colorScheme.onSurfaceVariant,
+          ),
+        ),
+      ],
+    );
+
+    return Scaffold(
+      body: SafeArea(
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final isWide = constraints.maxWidth >= 760;
+            final bottomInset = MediaQuery.viewInsetsOf(context).bottom;
+            return Center(
+              child: SingleChildScrollView(
+                padding: EdgeInsets.fromLTRB(20, 20, 20, bottomInset + 24),
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(maxWidth: isWide ? 880 : 460),
+                  child: isWide
+                      ? Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Expanded(flex: 5, child: heroBanner),
+                            const SizedBox(width: 24),
+                            Expanded(flex: 6, child: authControls),
+                          ],
+                        )
+                      : Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            heroBanner,
+                            const SizedBox(height: 18),
+                            authControls,
+                          ],
+                        ),
+                ),
+              ),
+            );
+          },
         ),
       ),
     );

@@ -20,26 +20,84 @@ class NetWorthHeroCard extends ConsumerWidget {
       _ => const <Wallet>[],
     };
     final effectivePaisa = availablePaisa + debtSummary.netPositionPaisa;
+    final theme = Theme.of(context);
+    final brightness = theme.brightness;
+    final paboColor = AppColors.paboFor(brightness);
+    final deboColor = AppColors.deboFor(brightness);
+    final accentColor = AppColors.accentFor(brightness);
 
     return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(14),
+      clipBehavior: Clip.antiAlias,
+      child: Container(
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: brightness == Brightness.light
+                ? [
+                    AppColors.lightSurface,
+                    AppColors.primarySeed.withAlpha(10),
+                  ]
+                : [
+                    AppColors.darkCard,
+                    AppColors.accentTeal.withAlpha(18),
+                  ],
+          ),
+        ),
+        padding: const EdgeInsets.all(12),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(
-              'Available Now (Cash + bKash + Nagad)',
-              style: Theme.of(context).textTheme.labelMedium,
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    'Available Now (Cash + bKash + Nagad)',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.labelMedium?.copyWith(
+                      color: theme.colorScheme.onSurfaceVariant,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 2,
+                  ),
+                  decoration: BoxDecoration(
+                    color: accentColor.withAlpha(24),
+                    borderRadius: BorderRadius.circular(20),
+                    border: Border.all(color: accentColor.withAlpha(70)),
+                  ),
+                  child: Text(
+                    'Liquid',
+                    style: TextStyle(
+                      fontSize: 10.5,
+                      fontWeight: FontWeight.w700,
+                      color: accentColor,
+                    ),
+                  ),
+                ),
+              ],
             ),
             const SizedBox(height: 2),
-            Text(
-              Money.format(availablePaisa),
-              style: Theme.of(context).textTheme.headlineMedium?.copyWith(
-                    fontWeight: FontWeight.w800,
-                  ),
+            FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: Alignment.centerLeft,
+              child: Text(
+                Money.format(availablePaisa),
+                style: theme.textTheme.headlineMedium?.copyWith(
+                  fontWeight: FontWeight.w800,
+                  letterSpacing: -0.6,
+                  fontFeatures: AppColors.tabularFigures,
+                ),
+              ),
             ),
             if (wallets.isNotEmpty) ...[
-              const SizedBox(height: 8),
+              const SizedBox(height: 7),
               SingleChildScrollView(
                 scrollDirection: Axis.horizontal,
                 child: Row(
@@ -52,14 +110,15 @@ class NetWorthHeroCard extends ConsumerWidget {
                 ),
               ),
             ],
-            const SizedBox(height: 10),
+            const SizedBox(height: 9),
             Row(
               children: [
                 Expanded(
                   child: _MetricPill(
                     label: 'Pabo (To Receive)',
                     value: Money.format(debtSummary.totalPaboPaisa),
-                    color: AppColors.paboGreen,
+                    color: paboColor,
+                    icon: Icons.north_east_rounded,
                   ),
                 ),
                 const SizedBox(width: 10),
@@ -67,7 +126,8 @@ class NetWorthHeroCard extends ConsumerWidget {
                   child: _MetricPill(
                     label: 'Debo (To Pay)',
                     value: Money.format(debtSummary.totalDeboPaisa),
-                    color: AppColors.deboCoral,
+                    color: deboColor,
+                    icon: Icons.south_west_rounded,
                   ),
                 ),
               ],
@@ -76,23 +136,26 @@ class NetWorthHeroCard extends ConsumerWidget {
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
               decoration: BoxDecoration(
-                color: AppColors.accentTeal.withAlpha(22),
-                borderRadius: BorderRadius.circular(10),
+                color: accentColor.withAlpha(20),
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: accentColor.withAlpha(55)),
               ),
               child: Row(
                 children: [
-                  const Icon(
+                  Icon(
                     Icons.account_balance_rounded,
                     size: 16,
-                    color: AppColors.accentTeal,
+                    color: accentColor,
                   ),
                   const SizedBox(width: 8),
                   Expanded(
                     child: Text(
                       'Effective Money (Available + Pabo - Debo)',
-                      style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                            fontWeight: FontWeight.w600,
-                          ),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.labelSmall?.copyWith(
+                        fontWeight: FontWeight.w600,
+                      ),
                     ),
                   ),
                   const SizedBox(width: 8),
@@ -101,9 +164,8 @@ class NetWorthHeroCard extends ConsumerWidget {
                     style: TextStyle(
                       fontSize: 15,
                       fontWeight: FontWeight.w800,
-                      color: effectivePaisa >= 0
-                          ? AppColors.accentTeal
-                          : AppColors.deboCoral,
+                      fontFeatures: AppColors.tabularFigures,
+                      color: effectivePaisa >= 0 ? accentColor : deboColor,
                     ),
                   ),
                 ],
@@ -123,25 +185,31 @@ class _WalletMiniPill extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final brightness = Theme.of(context).brightness;
     final color = wallet.color;
+    final textColor = brightness == Brightness.light
+        ? Color.lerp(color, Colors.black, 0.18) ?? color
+        : color;
+
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
       decoration: BoxDecoration(
-        color: color.withAlpha(24),
+        color: color.withAlpha(brightness == Brightness.light ? 20 : 26),
         borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: color.withAlpha(90)),
+        border: Border.all(color: color.withAlpha(85)),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(wallet.type.icon, size: 14, color: color),
+          Icon(wallet.type.icon, size: 14, color: textColor),
           const SizedBox(width: 5),
           Text(
             '${wallet.name}: ${Money.format(wallet.balancePaisa)}',
             style: TextStyle(
               fontSize: 12,
               fontWeight: FontWeight.w700,
-              color: color,
+              fontFeatures: AppColors.tabularFigures,
+              color: textColor,
             ),
           ),
         ],
@@ -155,31 +223,57 @@ class _MetricPill extends StatelessWidget {
     required this.label,
     required this.value,
     required this.color,
+    required this.icon,
   });
 
   final String label;
   final String value;
   final Color color;
+  final IconData icon;
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final brightness = theme.brightness;
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
       decoration: BoxDecoration(
-        color: color.withAlpha(28),
-        borderRadius: BorderRadius.circular(12),
+        color: color.withAlpha(brightness == Brightness.light ? 18 : 26),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: color.withAlpha(60)),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(label, style: Theme.of(context).textTheme.labelSmall),
-          const SizedBox(height: 2),
-          Text(
-            value,
-            style: TextStyle(
-              fontSize: 18,
-              fontWeight: FontWeight.w800,
-              color: color,
+          Row(
+            children: [
+              Icon(icon, size: 13, color: color),
+              const SizedBox(width: 4),
+              Expanded(
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.labelSmall?.copyWith(
+                    fontWeight: FontWeight.w600,
+                    color: theme.colorScheme.onSurfaceVariant,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 4),
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerLeft,
+            child: Text(
+              value,
+              style: TextStyle(
+                fontSize: 19,
+                fontWeight: FontWeight.w800,
+                fontFeatures: AppColors.tabularFigures,
+                color: color,
+              ),
             ),
           ),
         ],

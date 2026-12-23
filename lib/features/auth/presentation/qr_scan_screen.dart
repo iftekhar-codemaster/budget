@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/foundation.dart';
@@ -238,143 +239,176 @@ class _QrScanScreenState extends ConsumerState<QrScanScreen> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
+    final brightness = theme.brightness;
+    final accentColor = AppColors.accentFor(brightness);
+    final statusColor = _isError
+        ? AppColors.deboFor(brightness)
+        : AppColors.paboFor(brightness);
 
     return Scaffold(
       appBar: AppBar(
         title: const Text('Scan Roommate QR'),
       ),
-      body: ListView(
-        padding: const EdgeInsets.all(16),
-        children: [
-          Card(
-            clipBehavior: Clip.antiAlias,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
+      body: SafeArea(
+        top: false,
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final horizontalPadding = math.max(
+              16.0,
+              (constraints.maxWidth - 640.0) / 2,
+            );
+            final bottomInset = MediaQuery.viewInsetsOf(context).bottom;
+
+            return ListView(
+              padding: EdgeInsets.fromLTRB(
+                horizontalPadding,
+                16,
+                horizontalPadding,
+                bottomInset + 24,
+              ),
               children: [
-                SizedBox(
-                  height: 260,
-                  child: _cameraNotice != null || !_isCameraPlatformSupported
-                      ? _CameraFallbackView(
-                          message: _cameraNotice ??
-                              'Camera unavailable. Use manual code entry below.',
-                        )
-                      : Stack(
-                          fit: StackFit.expand,
-                          children: [
-                            MobileScanner(
-                              controller: _scannerController,
-                              onDetect: _onBarcodeCapture,
-                              errorBuilder: (context, error) {
-                                return _CameraFallbackView(
-                                  message:
-                                      'Camera unavailable (${error.errorCode.name}). Use manual Hostel Code below.',
-                                );
-                              },
-                            ),
-                            IgnorePointer(
-                              child: Center(
-                                child: Container(
-                                  width: 180,
-                                  height: 180,
-                                  decoration: BoxDecoration(
-                                    borderRadius: BorderRadius.circular(20),
-                                    border: Border.all(
-                                      color: AppColors.accentTeal,
-                                      width: 2.5,
+                Card(
+                  clipBehavior: Clip.antiAlias,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      SizedBox(
+                        height: 250,
+                        child: _cameraNotice != null ||
+                                !_isCameraPlatformSupported
+                            ? _CameraFallbackView(
+                                message: _cameraNotice ??
+                                    'Camera unavailable. Use manual code entry below.',
+                              )
+                            : Stack(
+                                fit: StackFit.expand,
+                                children: [
+                                  MobileScanner(
+                                    controller: _scannerController,
+                                    onDetect: _onBarcodeCapture,
+                                    errorBuilder: (context, error) {
+                                      return _CameraFallbackView(
+                                        message:
+                                            'Camera unavailable (${error.errorCode.name}). Use manual Hostel Code below.',
+                                      );
+                                    },
+                                  ),
+                                  IgnorePointer(
+                                    child: Center(
+                                      child: Container(
+                                        width: 180,
+                                        height: 180,
+                                        decoration: BoxDecoration(
+                                          borderRadius:
+                                              BorderRadius.circular(20),
+                                          border: Border.all(
+                                            color: accentColor,
+                                            width: 2.5,
+                                          ),
+                                        ),
+                                      ),
                                     ),
                                   ),
-                                ),
+                                ],
+                              ),
+                      ),
+                      Padding(
+                        padding: const EdgeInsets.all(14),
+                        child: Text(
+                          'Point your camera at a roommate\'s HisabMate QR in Hostel ID & Settings to establish a 1-on-1 synced khata.',
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: colorScheme.onSurfaceVariant,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 16),
+                Card(
+                  child: Padding(
+                    padding: const EdgeInsets.all(16),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Text(
+                          'Or Link by Hostel Code / Phone',
+                          style: theme.textTheme.titleMedium?.copyWith(
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                        const SizedBox(height: 6),
+                        Text(
+                          'Enter a 6-character code (e.g. HM305A), BD phone number, or paste a hisabmate://connect URI.',
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: colorScheme.onSurfaceVariant,
+                          ),
+                        ),
+                        const SizedBox(height: 12),
+                        TextField(
+                          controller: _manualCtrl,
+                          textInputAction: TextInputAction.search,
+                          onSubmitted: _processRawInput,
+                          decoration: const InputDecoration(
+                            labelText: 'Hostel Code / Phone / QR URI',
+                            hintText: 'HM305A or 01799887766',
+                            prefixIcon: Icon(Icons.qr_code_scanner_rounded),
+                          ),
+                        ),
+                        const SizedBox(height: 12),
+                        FilledButton.icon(
+                          onPressed: _isProcessing
+                              ? null
+                              : () => _processRawInput(_manualCtrl.text),
+                          icon: _isProcessing
+                              ? const SizedBox(
+                                  width: 18,
+                                  height: 18,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                  ),
+                                )
+                              : const Icon(Icons.person_add_alt_1_rounded),
+                          label: Padding(
+                            padding: const EdgeInsets.symmetric(vertical: 12),
+                            child: Text(
+                              _isProcessing
+                                  ? 'Linking...'
+                                  : 'Find & Link Roommate',
+                              style: const TextStyle(
+                                fontWeight: FontWeight.w700,
                               ),
                             ),
-                          ],
+                          ),
                         ),
-                ),
-                Padding(
-                  padding: const EdgeInsets.all(14),
-                  child: Text(
-                    'Point your camera at a roommate\'s HisabMate QR in Hostel ID & Settings to establish a 1-on-1 synced khata.',
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: colorScheme.onSurfaceVariant,
+                        if (_statusMessage != null) ...[
+                          const SizedBox(height: 12),
+                          Container(
+                            padding: const EdgeInsets.all(12),
+                            decoration: BoxDecoration(
+                              color: statusColor.withAlpha(24),
+                              borderRadius: BorderRadius.circular(12),
+                              border: Border.all(
+                                color: statusColor.withAlpha(80),
+                              ),
+                            ),
+                            child: Text(
+                              _statusMessage!,
+                              style: TextStyle(
+                                color: statusColor,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ],
                     ),
                   ),
                 ),
               ],
-            ),
-          ),
-          const SizedBox(height: 16),
-          Card(
-            child: Padding(
-              padding: const EdgeInsets.all(16),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Text(
-                    'Or Link by Hostel Code / Phone',
-                    style: theme.textTheme.titleMedium?.copyWith(
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                  const SizedBox(height: 6),
-                  Text(
-                    'Enter a 6-character code (e.g. HM305A), BD phone number, or paste a hisabmate://connect URI.',
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: colorScheme.onSurfaceVariant,
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                  TextField(
-                    controller: _manualCtrl,
-                    textInputAction: TextInputAction.search,
-                    onSubmitted: _processRawInput,
-                    decoration: const InputDecoration(
-                      labelText: 'Hostel Code / Phone / QR URI',
-                      hintText: 'HM305A or 01799887766',
-                      prefixIcon: Icon(Icons.qr_code_scanner_rounded),
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                  FilledButton.icon(
-                    onPressed: _isProcessing
-                        ? null
-                        : () => _processRawInput(_manualCtrl.text),
-                    icon: _isProcessing
-                        ? const SizedBox(
-                            width: 18,
-                            height: 18,
-                            child: CircularProgressIndicator(strokeWidth: 2),
-                          )
-                        : const Icon(Icons.person_add_alt_1_rounded),
-                    label: Text(
-                      _isProcessing ? 'Linking...' : 'Find & Link Roommate',
-                    ),
-                  ),
-                  if (_statusMessage != null) ...[
-                    const SizedBox(height: 12),
-                    Container(
-                      padding: const EdgeInsets.all(12),
-                      decoration: BoxDecoration(
-                        color: (_isError
-                                ? AppColors.deboCoral
-                                : AppColors.paboGreen)
-                            .withAlpha(28),
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                      child: Text(
-                        _statusMessage!,
-                        style: TextStyle(
-                          color: _isError
-                              ? AppColors.deboCoral
-                              : AppColors.paboGreen,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                    ),
-                  ],
-                ],
-              ),
-            ),
-          ),
-        ],
+            );
+          },
+        ),
       ),
     );
   }

@@ -32,8 +32,11 @@ class WalletBrandCard extends StatelessWidget {
     return Card(
       clipBehavior: Clip.antiAlias,
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(18),
-        side: BorderSide(color: brandColor.withAlpha(110), width: 1.2),
+        borderRadius: BorderRadius.circular(20),
+        side: BorderSide(
+          color: brandColor.withAlpha(isDark ? 105 : 90),
+          width: 1.1,
+        ),
       ),
       child: Container(
         decoration: BoxDecoration(
@@ -41,7 +44,7 @@ class WalletBrandCard extends StatelessWidget {
             begin: Alignment.topLeft,
             end: Alignment.bottomRight,
             colors: [
-              brandColor.withAlpha(isDark ? 42 : 24),
+              brandColor.withAlpha(isDark ? 38 : 22),
               surfaceBase,
             ],
           ),
@@ -49,12 +52,20 @@ class WalletBrandCard extends StatelessWidget {
         padding: const EdgeInsets.all(16),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
             Row(
               children: [
-                CircleAvatar(
-                  radius: 22,
-                  backgroundColor: brandColor.withAlpha(38),
+                Container(
+                  width: 44,
+                  height: 44,
+                  decoration: BoxDecoration(
+                    color: brandColor.withAlpha(isDark ? 42 : 28),
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(
+                      color: brandColor.withAlpha(isDark ? 70 : 50),
+                    ),
+                  ),
                   child: Icon(wallet.type.icon, color: brandColor, size: 22),
                 ),
                 const SizedBox(width: 12),
@@ -62,27 +73,27 @@ class WalletBrandCard extends StatelessWidget {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Row(
+                      Wrap(
+                        spacing: 6,
+                        runSpacing: 4,
+                        crossAxisAlignment: WrapCrossAlignment.center,
                         children: [
-                          Flexible(
-                            child: Text(
-                              wallet.name,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: theme.textTheme.titleMedium?.copyWith(
-                                fontWeight: FontWeight.w800,
-                              ),
+                          Text(
+                            wallet.name,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: theme.textTheme.titleMedium?.copyWith(
+                              fontWeight: FontWeight.w800,
                             ),
                           ),
-                          if (wallet.isDefault) ...[
-                            const SizedBox(width: 8),
+                          if (wallet.isDefault)
                             Container(
                               padding: const EdgeInsets.symmetric(
                                 horizontal: 8,
                                 vertical: 2,
                               ),
                               decoration: BoxDecoration(
-                                color: brandColor.withAlpha(32),
+                                color: brandColor.withAlpha(isDark ? 36 : 24),
                                 borderRadius: BorderRadius.circular(999),
                               ),
                               child: Text(
@@ -93,7 +104,6 @@ class WalletBrandCard extends StatelessWidget {
                                 ),
                               ),
                             ),
-                          ],
                         ],
                       ),
                       const SizedBox(height: 2),
@@ -101,6 +111,8 @@ class WalletBrandCard extends StatelessWidget {
                         wallet.accountNumber?.isNotEmpty == true
                             ? wallet.accountNumber!
                             : 'Personal Wallet',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
                         style: theme.textTheme.bodySmall?.copyWith(
                           color: theme.colorScheme.onSurfaceVariant,
                         ),
@@ -108,14 +120,22 @@ class WalletBrandCard extends StatelessWidget {
                     ],
                   ),
                 ),
-                const SizedBox(width: 12),
-                Text(
-                  Money.format(wallet.balancePaisa),
-                  style: theme.textTheme.titleLarge?.copyWith(
-                    fontWeight: FontWeight.w800,
-                    color: wallet.balancePaisa < 0
-                        ? AppColors.deboCoral
-                        : theme.colorScheme.onSurface,
+                const SizedBox(width: 8),
+                ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 112),
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: Alignment.centerRight,
+                    child: Text(
+                      Money.format(wallet.balancePaisa),
+                      style: theme.textTheme.titleLarge?.copyWith(
+                        fontWeight: FontWeight.w800,
+                        fontFeatures: const [FontFeature.tabularFigures()],
+                        color: wallet.balancePaisa < 0
+                            ? AppColors.deboCoral
+                            : theme.colorScheme.onSurface,
+                      ),
+                    ),
                   ),
                 ),
               ],
@@ -156,15 +176,19 @@ class WalletBrandCard extends StatelessWidget {
                 FilledButton.tonalIcon(
                   onPressed: onTransfer,
                   style: FilledButton.styleFrom(
-                    backgroundColor: brandColor.withAlpha(32),
-                    foregroundColor: brandColor,
+                    backgroundColor: brandColor.withAlpha(isDark ? 36 : 26),
+                    foregroundColor: isDark ? brandColor : theme.colorScheme.onSurface,
                     visualDensity: VisualDensity.compact,
                     padding: const EdgeInsets.symmetric(
                       horizontal: 10,
                       vertical: 8,
                     ),
                   ),
-                  icon: const Icon(Icons.currency_exchange_rounded, size: 16),
+                  icon: Icon(
+                    Icons.currency_exchange_rounded,
+                    size: 16,
+                    color: brandColor,
+                  ),
                   label: const Text('Cash-Out / Transfer'),
                 ),
               ],

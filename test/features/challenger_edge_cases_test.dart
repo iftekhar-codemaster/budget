@@ -1,3 +1,7 @@
+import 'dart:async';
+
+import 'package:flutter/services.dart';
+import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hisab_mate/app.dart';
@@ -8,12 +12,21 @@ import 'package:hisab_mate/core/utils/money.dart';
 import 'package:hisab_mate/data/mock/hostel_seed_data.dart';
 import 'package:hisab_mate/data/mock/in_memory_repositories.dart';
 import 'package:hisab_mate/data/providers/repository_providers.dart';
+import 'package:hisab_mate/domain/enums/ledger_enums.dart';
+import 'package:hisab_mate/domain/models/app_user.dart';
+import 'package:hisab_mate/domain/models/budget_plan.dart';
+import 'package:hisab_mate/domain/models/contact_person.dart';
+import 'package:hisab_mate/domain/models/loan_entry.dart';
 import 'package:hisab_mate/domain/services/ledger_calculator.dart';
+import 'package:hisab_mate/features/auth/presentation/auth_screen.dart';
+import 'package:hisab_mate/features/auth/presentation/profile_settings_screen.dart';
 import 'package:hisab_mate/features/auth/presentation/qr_scan_screen.dart';
 import 'package:hisab_mate/features/budget/presentation/budget_screen.dart';
+import 'package:hisab_mate/features/dashboard/presentation/dashboard_screen.dart';
 import 'package:hisab_mate/features/dashboard/presentation/widgets/two_tap_roommate_bar.dart';
 import 'package:hisab_mate/features/lending/presentation/contact_ledger_screen.dart';
 import 'package:hisab_mate/features/lending/presentation/lending_screen.dart';
+import 'package:hisab_mate/features/lending/presentation/widgets/counterparty_resolution_card.dart';
 import 'package:hisab_mate/features/wallets/presentation/wallets_screen.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:timezone/timezone.dart' as tz;
@@ -702,6 +715,587 @@ void main() {
         await tester.pumpAndSettle();
         expect(find.text('HisabMate'), findsOneWidget);
         expect(tester.takeException(), isNull);
+      },
+    );
+  });
+
+  group('5. ReminderService concurrency & race-condition probes', () {
+    const channel = MethodChannel('dexterous.com/flutter/local_notifications');
+
+    testWidgets(
+      'deduplicates concurrent ensureInitialized calls and honors generation guards on sign-out and toggle-off',
+      (WidgetTester tester) async {
+        AndroidFlutterLocalNotificationsPlugin.registerWith();
+        var initCompleter = Completer<bool>();
+        final methodCalls = <String>[];
+
+        tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+          channel,
+          (MethodCall call) async {
+            methodCalls.add(call.method);
+            switch (call.method) {
+              case 'initialize':
+                return initCompleter.future;
+              case 'requestNotificationsPermission':
+                return true;
+              case 'cancel':
+              case 'zonedSchedule':
+                return null;
+              default:
+                return null;
+            }
+          },
+        );
+        addTearDown(() {
+          tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+            channel,
+            null,
+          );
+        });
+
+        // 5A: Concurrent syncWithUser calls before ensureInitialized completes
+        final service1 = ReminderService();
+        final f1 = service1.syncWithUser(HostelSeedData.demoUser);
+        final f2 = service1.syncWithUser(
+          HostelSeedData.demoUser.copyWith(nightlyReminderHour: 23),
+        );
+        expect(
+          methodCalls.where((m) => m == 'initialize').length,
+          1,
+          reason: 'Concurrent ensureInitialized must coalesce via _initInFlight',
+        );
+
+        initCompleter.complete(true);
+        await Future.wait([f1, f2]);
+        expect(
+          methodCalls.where((m) => m == 'zonedSchedule').length,
+          1,
+          reason: 'Stale first sync must abort when superseded by 23:00 sync',
+        );
+        expect(service1.lastSyncedHour, 23);
+
+        // 5B: Sign-out while syncWithUser is awaiting ensureInitialized
+        methodCalls.clear();
+        initCompleter = Completer<bool>();
+        final service2 = ReminderService();
+        final pendingLoginSync = service2.syncWithUser(HostelSeedData.demoUser);
+        service2.clearSyncedSession();
+        await service2.cancelNightlyReminder();
+        initCompleter.complete(true);
+        await pendingLoginSync;
+
+        expect(
+          methodCalls.where((m) => m == 'zonedSchedule'),
+          isEmpty,
+          reason: 'Sign-out during init must prevent stale zonedSchedule',
+        );
+        expect(service2.lastSyncedUid, isNull);
+        expect(service2.lastSyncedEnabled, isFalse);
+
+        // 5C: Toggle reminder OFF while syncWithUser(ON) is awaiting init
+        methodCalls.clear();
+        initCompleter = Completer<bool>();
+        final service3 = ReminderService();
+        final pendingEnable = service3.syncWithUser(HostelSeedData.demoUser);
+        await service3.syncWithUser(
+          HostelSeedData.demoUser.copyWith(nightlyReminderEnabled: false),
+        );
+        initCompleter.complete(true);
+        await pendingEnable;
+
+        expect(
+          methodCalls.where((m) => m == 'zonedSchedule'),
+          isEmpty,
+          reason: 'Toggling OFF during init must prevent stale zonedSchedule',
+        );
+        expect(service3.lastSyncedEnabled, isFalse);
+
+        // 5D: Switching users (uid A -> uid B) with identical schedule re-syncs
+        methodCalls.clear();
+        final service4 = ReminderService();
+        const userA = AppUser(
+          uid: 'uid_alpha',
+          displayName: 'Alpha',
+          shortCode: 'HM111A',
+          nightlyReminderEnabled: true,
+          nightlyReminderHour: 22,
+          nightlyReminderMinute: 0,
+        );
+        const userB = AppUser(
+          uid: 'uid_beta',
+          displayName: 'Beta',
+          shortCode: 'HM222B',
+          nightlyReminderEnabled: true,
+          nightlyReminderHour: 22,
+          nightlyReminderMinute: 0,
+        );
+        await service4.syncWithUser(userA);
+        await service4.syncWithUser(userB);
+        expect(service4.syncInvocationCount, 2);
+        expect(service4.lastSyncedUid, 'uid_beta');
+        expect(methodCalls.where((m) => m == 'zonedSchedule').length, 2);
+      },
+    );
+  });
+
+  group('6. Quick Log modal functional & 320x640 keyboard-inset probes', () {
+    testWidgets(
+      'Quick Log logs Loan, Personal Expense, and Repayment with accurate Smart Wallet Coupling',
+      (WidgetTester tester) async {
+        final store = InMemoryHostelStore(
+          seedClock: DateTime(2026, 12, 15, 14, 0),
+        );
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [inMemoryStoreProvider.overrideWithValue(store)],
+            child: const HisabMateApp(),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        final initialWallets =
+            await store.watchWallets(HostelSeedData.demoUser.uid).first;
+        final initialCash = initialWallets
+            .firstWhere((w) => w.id == 'wallet_cash')
+            .balancePaisa;
+        final initialTxs =
+            await store.watchTransactions(HostelSeedData.demoUser.uid).first;
+        final initialBudgetSpent = initialTxs
+            .where((t) => t.countsTowardBudget)
+            .fold<int>(0, (sum, t) => sum + t.amountPaisa);
+
+        // 1. Log 1-on-1 Loan via Quick Log (default ৳50 + '+20' bump -> ৳70, note chip 'Tong tea')
+        await tester.tap(find.text('Quick Log'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('+20'));
+        await tester.pumpAndSettle();
+        expect(find.text('Save ৳70'), findsOneWidget);
+
+        await tester.ensureVisible(find.text('Tong tea'));
+        await tester.tap(find.text('Tong tea'));
+        await tester.pumpAndSettle();
+
+        await tester.ensureVisible(find.text('Save ৳70'));
+        await tester.tap(find.text('Save ৳70'));
+        await tester.pumpAndSettle();
+
+        final afterLoanWallets =
+            await store.watchWallets(HostelSeedData.demoUser.uid).first;
+        final afterLoanCash = afterLoanWallets
+            .firstWhere((w) => w.id == 'wallet_cash')
+            .balancePaisa;
+        expect(afterLoanCash, initialCash - 7000);
+
+        final afterLoanTxs =
+            await store.watchTransactions(HostelSeedData.demoUser.uid).first;
+        final afterLoanBudgetSpent = afterLoanTxs
+            .where((t) => t.countsTowardBudget)
+            .fold<int>(0, (sum, t) => sum + t.amountPaisa);
+        expect(
+          afterLoanBudgetSpent,
+          initialBudgetSpent,
+          reason: 'Loan logged via Quick Log must NOT increase budget spent',
+        );
+
+        // 2. Log My Expense via Quick Log (৳40 -> increases budget spent by 4000)
+        await tester.tap(find.text('Quick Log'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('My Expense'));
+        await tester.pumpAndSettle();
+        await tester.enterText(find.byType(TextField).first, '40');
+        await tester.pumpAndSettle();
+        await tester.ensureVisible(find.text('Save ৳40'));
+        await tester.tap(find.text('Save ৳40'));
+        await tester.pumpAndSettle();
+
+        final afterExpTxs =
+            await store.watchTransactions(HostelSeedData.demoUser.uid).first;
+        final afterExpBudgetSpent = afterExpTxs
+            .where((t) => t.countsTowardBudget)
+            .fold<int>(0, (sum, t) => sum + t.amountPaisa);
+        expect(afterExpBudgetSpent, initialBudgetSpent + 4000);
+
+        // 3. Log Repayment ('Friend Paid Me' ৳100 -> cash increases, budget unchanged)
+        await tester.tap(find.text('Quick Log'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Repayment'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Friend Paid Me'));
+        await tester.pumpAndSettle();
+        await tester.enterText(find.byType(TextField).first, '100');
+        await tester.pumpAndSettle();
+        await tester.ensureVisible(find.text('Save ৳100'));
+        await tester.tap(find.text('Save ৳100'));
+        await tester.pumpAndSettle();
+
+        final finalWallets =
+            await store.watchWallets(HostelSeedData.demoUser.uid).first;
+        final finalCash = finalWallets
+            .firstWhere((w) => w.id == 'wallet_cash')
+            .balancePaisa;
+        expect(finalCash, initialCash - 7000 - 4000 + 10000);
+
+        final finalTxs =
+            await store.watchTransactions(HostelSeedData.demoUser.uid).first;
+        final finalBudgetSpent = finalTxs
+            .where((t) => t.countsTowardBudget)
+            .fold<int>(0, (sum, t) => sum + t.amountPaisa);
+        expect(finalBudgetSpent, afterExpBudgetSpent);
+      },
+    );
+
+    for (final themeMode in [ThemeMode.light, ThemeMode.dark]) {
+      testWidgets(
+        'Quick Log renders with zero overflow at ultra-narrow 320x640 + keyboard viewInsets (${themeMode.name})',
+        (WidgetTester tester) async {
+          tester.view.physicalSize = const Size(320, 640);
+          tester.view.devicePixelRatio = 1.0;
+          addTearDown(() {
+            tester.view.resetPhysicalSize();
+            tester.view.resetDevicePixelRatio();
+          });
+
+          final errors = <FlutterErrorDetails>[];
+          final prevOnError = FlutterError.onError;
+          FlutterError.onError = errors.add;
+          try {
+            final store = InMemoryHostelStore(
+              seedClock: DateTime(2026, 12, 15, 14, 0),
+            );
+            await tester.pumpWidget(
+              ProviderScope(
+                overrides: [inMemoryStoreProvider.overrideWithValue(store)],
+                child: MediaQuery(
+                  data: const MediaQueryData(
+                    size: Size(320, 640),
+                    viewInsets: EdgeInsets.only(bottom: 260),
+                  ),
+                  child: const HisabMateApp(),
+                ),
+              ),
+            );
+            await tester.pumpAndSettle();
+
+            if (themeMode == ThemeMode.light) {
+              await tester.tap(find.byTooltip('Toggle Theme'));
+              await tester.pumpAndSettle();
+            }
+
+            await tester.tap(find.text('Quick Log'));
+            await tester.pumpAndSettle();
+            for (final modeLabel in ['My Expense', 'Repayment', '1-on-1 Loan']) {
+              await tester.tap(find.text(modeLabel));
+              await tester.pumpAndSettle();
+            }
+          } finally {
+            FlutterError.onError = prevOnError;
+          }
+
+          expect(
+            errors,
+            isEmpty,
+            reason:
+                'Quick Log 320x640 (${themeMode.name}) errors: ${errors.map((e) => e.exceptionAsString()).join(" | ")}',
+          );
+        },
+      );
+    }
+  });
+
+  group('7. Extreme strings, large BDT amounts (৳99,99,999.50) & narrow-screen probes', () {
+    Future<InMemoryHostelStore> buildExtremeStore() async {
+      final now = DateTime(2026, 12, 15, 14, 0);
+      final store = InMemoryHostelStore(seedClock: now);
+      await store.updateProfile(
+        HostelSeedData.demoUser.copyWith(
+          displayName: 'Md. Shafiqul Islam Chowdhury (Room 402)',
+        ),
+      );
+      await store.createCustomWallet(
+        uid: HostelSeedData.demoUser.uid,
+        name: 'Dutch-Bangla Rocket Student Savings',
+        accountNumber: '0179988776655',
+        initialBalancePaisa: 999999950,
+      );
+      final longContact = await store.addOfflineContact(
+        uid: HostelSeedData.demoUser.uid,
+        displayName: 'Md. Shafiqul Islam Chowdhury (Room 402)',
+        phone: '01711223344',
+        roleTag: 'Senior Roommate North Block',
+        isPinned: true,
+      );
+      await store.recordLoan(
+        currentUid: HostelSeedData.demoUser.uid,
+        contact: longContact,
+        currentUserIsLender: true,
+        amountPaisa: 999999950,
+        walletId: 'wallet_bkash',
+        note: 'Full semester mess + hostel emergency advance payment',
+      );
+      await store.logExpense(
+        uid: HostelSeedData.demoUser.uid,
+        walletId: 'wallet_bkash',
+        amountPaisa: 999999950,
+        categoryId: 'tong_snacks',
+        note: 'Massive hostel feast & semester catering bill',
+      );
+      await store.saveBudgetPlan(
+        uid: HostelSeedData.demoUser.uid,
+        plan: BudgetPlan(
+          cycleKey: '2026-12-01',
+          totalLimitPaisa: 500000,
+          startDate: DateTime(2026, 12, 1),
+          endDate: DateTime(2026, 12, 31, 23, 59, 59),
+          categoryLimitsPaisa: const {'tong_snacks': 50000},
+        ),
+      );
+      return store;
+    }
+
+    testWidgets(
+      'CounterpartyResolutionCard at 405px (just above compact threshold) with long wallet name & ৳99,99,999.50',
+      (WidgetTester tester) async {
+        final store = await buildExtremeStore();
+        final entry = LoanEntry(
+          id: 'extreme_pending',
+          contactId: 'c_tanvir',
+          connectionId: 'conn_1',
+          participantIds: const ['uid_tanvir_302', 'uid_demo_iftekhar'],
+          lenderId: 'uid_tanvir_302',
+          borrowerId: 'uid_demo_iftekhar',
+          createdByUid: 'uid_tanvir_302',
+          entryType: LoanEntryType.loan,
+          amountPaisa: 999999950,
+          note: 'Huge hostel electricity & wifi split',
+          counterpartyUid: 'uid_demo_iftekhar',
+          counterpartyResolution: CounterpartyResolution.pending,
+          isSharedSynced: true,
+          occurredAt: DateTime(2026, 12, 15, 12),
+          createdAt: DateTime(2026, 12, 15, 12),
+          updatedAt: DateTime(2026, 12, 15, 12),
+        );
+
+        final errors = <FlutterErrorDetails>[];
+        final prevOnError = FlutterError.onError;
+        FlutterError.onError = errors.add;
+        try {
+          await tester.pumpWidget(
+            ProviderScope(
+              overrides: [inMemoryStoreProvider.overrideWithValue(store)],
+              child: MaterialApp(
+                theme: AppTheme.light,
+                home: Scaffold(
+                  body: Center(
+                    child: SizedBox(
+                      width: 405,
+                      child: CounterpartyResolutionCard(
+                        entry: entry,
+                        currentUid: HostelSeedData.demoUser.uid,
+                        contact: ContactPerson(
+                          id: 'c_long',
+                          displayName: 'Md. Shafiqul Islam Chowdhury (Room 402)',
+                          createdAt: DateTime(2026, 12, 15, 12),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          );
+          await tester.pumpAndSettle();
+
+          // Select the long custom wallet in the dropdown
+          await tester.tap(find.byType(DropdownButtonFormField<String>).first);
+          await tester.pumpAndSettle();
+          await tester
+              .tap(find.textContaining('Dutch-Bangla Rocket Student Savings').last);
+          await tester.pumpAndSettle();
+        } finally {
+          FlutterError.onError = prevOnError;
+        }
+
+        expect(
+          errors,
+          isEmpty,
+          reason:
+              'CounterpartyResolutionCard 405px errors: ${errors.map((e) => e.exceptionAsString()).join(" | ")}',
+        );
+      },
+    );
+
+    testWidgets(
+      'All main screens handle extreme strings & ৳99,99,999.50 at 320x640 (Light & Dark) and 600x900 (2-col Budget/Wallets)',
+      (WidgetTester tester) async {
+        final store = await buildExtremeStore();
+        final contacts =
+            await store.watchContacts(HostelSeedData.demoUser.uid).first;
+        final longContact = contacts.last;
+
+        final failures = <String>[];
+        for (final size in [
+          const Size(320, 640),
+          const Size(360, 800),
+          const Size(600, 900),
+        ]) {
+          tester.view.physicalSize = size;
+          tester.view.devicePixelRatio = 1.0;
+
+          final screens = <String, Widget>{
+            'DashboardScreen': const DashboardScreen(),
+            'LendingScreen': const LendingScreen(),
+            'ContactLedgerScreen': ContactLedgerScreen(contactId: longContact.id),
+            'WalletsScreen': const WalletsScreen(),
+            'BudgetScreen': const BudgetScreen(),
+            'AuthScreen': const AuthScreen(),
+            'ProfileSettingsScreen': const ProfileSettingsScreen(),
+            'QrScanScreen': const QrScanScreen(),
+          };
+
+          for (final entry in screens.entries) {
+            for (final theme in [AppTheme.light, AppTheme.dark]) {
+              final errors = <FlutterErrorDetails>[];
+              final prevOnError = FlutterError.onError;
+              FlutterError.onError = errors.add;
+              try {
+                await tester.pumpWidget(
+                  ProviderScope(
+                    overrides: [inMemoryStoreProvider.overrideWithValue(store)],
+                    child: MaterialApp(
+                      key: ValueKey('${entry.key}_${theme.brightness.name}_${size.width}'),
+                      theme: theme,
+                      home: entry.value,
+                    ),
+                  ),
+                );
+                await tester.pumpAndSettle();
+              } finally {
+                FlutterError.onError = prevOnError;
+              }
+              if (errors.isNotEmpty) {
+                failures.add(
+                  '${entry.key} (${theme.brightness.name}) at ${size.width}x${size.height}: ${errors.map((e) => e.toString()).join(" | ")}',
+                );
+              }
+            }
+          }
+        }
+        tester.view.resetPhysicalSize();
+        tester.view.resetDevicePixelRatio();
+        expect(failures, isEmpty, reason: failures.join('\n---\n'));
+      },
+    );
+
+    testWidgets(
+      'Bottom sheets (SettleUp, ReceiptPreview, CreateCustomWallet, WalletExpense, WalletIncome, EditProfile) handle 320x640 & 360x800 + keyboard insets',
+      (WidgetTester tester) async {
+        addTearDown(() {
+          tester.view.resetPhysicalSize();
+          tester.view.resetDevicePixelRatio();
+        });
+
+        final store = await buildExtremeStore();
+        final contacts =
+            await store.watchContacts(HostelSeedData.demoUser.uid).first;
+        final longContact = contacts.last;
+
+        final sheetFailures = <String>[];
+        Future<void> openSheetAndVerify(
+          Size size,
+          String label,
+          Widget screen,
+          Finder trigger,
+        ) async {
+          tester.view.physicalSize = size;
+          tester.view.devicePixelRatio = 1.0;
+          final errors = <FlutterErrorDetails>[];
+          final prevOnError = FlutterError.onError;
+          FlutterError.onError = errors.add;
+          try {
+            await tester.pumpWidget(
+              ProviderScope(
+                overrides: [inMemoryStoreProvider.overrideWithValue(store)],
+                child: MaterialApp(
+                  key: ValueKey('${label}_${size.width}'),
+                  theme: AppTheme.light,
+                  builder: (context, child) {
+                    final mq = MediaQuery.of(context);
+                    return MediaQuery(
+                      data: mq.copyWith(
+                        viewInsets: const EdgeInsets.only(bottom: 240),
+                      ),
+                      child: child ?? const SizedBox.shrink(),
+                    );
+                  },
+                  home: screen,
+                ),
+              ),
+            );
+            await tester.pumpAndSettle();
+            var scrolls = 0;
+            while (trigger.evaluate().isEmpty &&
+                scrolls < 10 &&
+                find.byType(Scrollable).evaluate().isNotEmpty) {
+              await tester.drag(
+                find.byType(Scrollable).first,
+                const Offset(0, -150),
+              );
+              await tester.pumpAndSettle();
+              scrolls++;
+            }
+            await tester.ensureVisible(trigger.first);
+            await tester.pumpAndSettle();
+            await tester.tap(trigger.first);
+            await tester.pumpAndSettle();
+          } finally {
+            FlutterError.onError = prevOnError;
+          }
+          if (errors.isNotEmpty) {
+            sheetFailures.add(
+              '$label sheet ${size.width}x${size.height} + keyboard errors: ${errors.map((e) => e.toString()).join(" | ")}',
+            );
+          }
+        }
+
+        for (final size in [const Size(320, 640), const Size(360, 800)]) {
+          await openSheetAndVerify(
+            size,
+            'SettleUp',
+            ContactLedgerScreen(contactId: longContact.id),
+            find.text('Settle Up'),
+          );
+          await openSheetAndVerify(
+            size,
+            'ReceiptPreview',
+            ContactLedgerScreen(contactId: longContact.id),
+            find.byTooltip('WhatsApp / Messenger Receipt Preview'),
+          );
+          await openSheetAndVerify(
+            size,
+            'CreateCustomWallet',
+            const WalletsScreen(),
+            find.byTooltip('Create Custom Wallet'),
+          );
+          await openSheetAndVerify(
+            size,
+            'WalletExpense',
+            const WalletsScreen(),
+            find.text('+ Expense'),
+          );
+          await openSheetAndVerify(
+            size,
+            'WalletIncome',
+            const WalletsScreen(),
+            find.text('+ Allowance'),
+          );
+          await openSheetAndVerify(
+            size,
+            'EditProfile',
+            const ProfileSettingsScreen(),
+            find.text('Edit Profile & Payment Numbers'),
+          );
+        }
+        expect(sheetFailures, isEmpty, reason: sheetFailures.join('\n---\n'));
       },
     );
   });

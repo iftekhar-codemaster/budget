@@ -81,6 +81,57 @@ void main() {
         expect(service.lastSyncedEnabled, isFalse);
       },
     );
+
+    test(
+      'deduplicates identical syncWithUser calls unless force or clearSyncedSession is used',
+      () async {
+        final service = ReminderService();
+
+        await service.syncWithUser(HostelSeedData.demoUser);
+        expect(service.syncInvocationCount, 1);
+        expect(service.lastSyncedUid, HostelSeedData.demoUser.uid);
+        expect(service.lastSyncedEnabled, isTrue);
+        expect(service.lastSyncedHour, 22);
+        expect(service.lastSyncedMinute, 0);
+
+        // Identical repeated calls should be deduplicated
+        await service.syncWithUser(HostelSeedData.demoUser);
+        await service.syncWithUser(HostelSeedData.demoUser);
+        expect(service.syncInvocationCount, 1);
+
+        // force: true bypasses deduplication
+        await service.syncWithUser(HostelSeedData.demoUser, force: true);
+        expect(service.syncInvocationCount, 2);
+
+        // clearSyncedSession resets uid tracking so next sync executes
+        service.clearSyncedSession();
+        expect(service.lastSyncedUid, isNull);
+        await service.syncWithUser(HostelSeedData.demoUser);
+        expect(service.syncInvocationCount, 3);
+        expect(service.lastSyncedUid, HostelSeedData.demoUser.uid);
+
+        // Changing reminder time or enabled state re-syncs
+        await service.syncWithUser(
+          HostelSeedData.demoUser.copyWith(
+            nightlyReminderHour: 21,
+            nightlyReminderMinute: 30,
+          ),
+        );
+        expect(service.syncInvocationCount, 4);
+        expect(service.lastSyncedHour, 21);
+        expect(service.lastSyncedMinute, 30);
+
+        await service.syncWithUser(
+          HostelSeedData.demoUser.copyWith(
+            nightlyReminderEnabled: false,
+            nightlyReminderHour: 21,
+            nightlyReminderMinute: 30,
+          ),
+        );
+        expect(service.syncInvocationCount, 5);
+        expect(service.lastSyncedEnabled, isFalse);
+      },
+    );
   });
 
   group('QrScanScreen & ProfileSettingsScreen', () {
@@ -231,6 +282,95 @@ void main() {
 
         expect(find.text('HisabMate'), findsOneWidget);
         expect(find.text('৳2,910'), findsOneWidget);
+      },
+    );
+  });
+
+  group('HisabMateApp Startup Reminder Wiring', () {
+    testWidgets(
+      'automatically syncs ReminderService on launch and clears session on sign-out',
+      (WidgetTester tester) async {
+        final store = InMemoryHostelStore();
+        final reminderService = ReminderService();
+
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [
+              inMemoryStoreProvider.overrideWithValue(store),
+              reminderServiceProvider.overrideWithValue(reminderService),
+            ],
+            child: const HisabMateApp(),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        // Dashboard loads directly without opening ProfileSettingsScreen,
+        // yet startup sync has already occurred for the demo user.
+        expect(find.text('HisabMate'), findsOneWidget);
+        expect(reminderService.syncInvocationCount, 1);
+        expect(reminderService.lastSyncedUid, HostelSeedData.demoUser.uid);
+        expect(reminderService.lastSyncedEnabled, isTrue);
+        expect(reminderService.lastSyncedHour, 22);
+        expect(reminderService.lastSyncedMinute, 0);
+
+        // Rebuilding does not re-trigger scheduling due to deduplication.
+        await tester.pump();
+        expect(reminderService.syncInvocationCount, 1);
+
+        // Signing out (currentUserProvider -> AsyncData(null)) clears the
+        // synced session and cancels pending reminders.
+        await store.signOut();
+        await tester.pumpAndSettle();
+        expect(reminderService.lastSyncedUid, isNull);
+        expect(reminderService.lastSyncedEnabled, isFalse);
+
+        // Signing back in re-syncs cleanly.
+        await store.signInWithGoogle();
+        await tester.pumpAndSettle();
+        expect(reminderService.syncInvocationCount, 2);
+        expect(reminderService.lastSyncedUid, HostelSeedData.demoUser.uid);
+        expect(reminderService.lastSyncedEnabled, isTrue);
+      },
+    );
+
+    testWidgets(
+      'defers reminder sync while signed out on /auth and syncs upon entering Demo Mode',
+      (WidgetTester tester) async {
+        final store = InMemoryHostelStore();
+        await store.signOut();
+        final reminderService = ReminderService();
+
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [
+              appEnvironmentProvider.overrideWithValue(
+                const AppEnvironment(
+                  backendMode: BackendMode.firebaseLive,
+                  isFirebaseInitialized: false,
+                ),
+              ),
+              inMemoryStoreProvider.overrideWithValue(store),
+              reminderServiceProvider.overrideWithValue(reminderService),
+            ],
+            child: const HisabMateApp(),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.text('Continue with Google'), findsOneWidget);
+        expect(reminderService.syncInvocationCount, 0);
+        expect(reminderService.lastSyncedUid, isNull);
+
+        final demoButton = find.text('Try Instant Hostel Demo Mode');
+        await tester.ensureVisible(demoButton);
+        await tester.pumpAndSettle();
+        await tester.tap(demoButton);
+        await tester.pumpAndSettle();
+
+        expect(find.text('HisabMate'), findsOneWidget);
+        expect(reminderService.syncInvocationCount, 1);
+        expect(reminderService.lastSyncedUid, HostelSeedData.demoUser.uid);
+        expect(reminderService.lastSyncedEnabled, isTrue);
       },
     );
   });

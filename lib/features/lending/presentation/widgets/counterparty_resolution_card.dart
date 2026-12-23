@@ -116,11 +116,16 @@ class _CounterpartyResolutionCardState
             ? '+ $amountStr to ${selectedWallet.name}'
             : '- $amountStr from ${selectedWallet.name}');
 
+    final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
+
     return Card(
-      color: AppColors.warningAmber.withAlpha(24),
+      color: AppColors.warningAmber.withAlpha(isDark ? 26 : 20),
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(18),
-        side: BorderSide(color: AppColors.warningAmber.withAlpha(110)),
+        side: BorderSide(
+          color: AppColors.warningAmber.withAlpha(isDark ? 105 : 130),
+        ),
       ),
       child: Padding(
         padding: const EdgeInsets.all(14),
@@ -129,16 +134,27 @@ class _CounterpartyResolutionCardState
           children: [
             Row(
               children: [
-                const Icon(
-                  Icons.sync_problem_rounded,
-                  color: AppColors.warningAmber,
-                  size: 20,
+                Container(
+                  width: 30,
+                  height: 30,
+                  decoration: BoxDecoration(
+                    color: AppColors.warningAmber.withAlpha(isDark ? 42 : 34),
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: const Icon(
+                    Icons.sync_problem_rounded,
+                    color: AppColors.warningAmber,
+                    size: 18,
+                  ),
                 ),
-                const SizedBox(width: 8),
+                const SizedBox(width: 10),
                 Expanded(
                   child: Text(
                     'Synced from $senderName: $amountStr ($noteText)',
-                    style: const TextStyle(fontWeight: FontWeight.w700),
+                    style: const TextStyle(
+                      fontWeight: FontWeight.w700,
+                      fontFeatures: [FontFeature.tabularFigures()],
+                    ),
                   ),
                 ),
               ],
@@ -146,12 +162,14 @@ class _CounterpartyResolutionCardState
             const SizedBox(height: 6),
             Text(
               'Debt updated! Choose how this affects YOUR personal wallet or monthly budget:',
-              style: Theme.of(context).textTheme.bodySmall,
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: theme.colorScheme.onSurfaceVariant,
+              ),
             ),
             const SizedBox(height: 12),
             LayoutBuilder(
               builder: (context, constraints) {
-                final isCompact = constraints.maxWidth < 380;
+                final isCompact = constraints.maxWidth < 400;
 
                 Widget buildWalletRow() {
                   final dropdown = DropdownButtonFormField<String>(
@@ -172,6 +190,9 @@ class _CounterpartyResolutionCardState
                           value: w.id,
                           child: Text(
                             '${w.name} (${Money.format(w.balancePaisa)})',
+                            style: const TextStyle(
+                              fontFeatures: [FontFeature.tabularFigures()],
+                            ),
                             overflow: TextOverflow.ellipsis,
                           ),
                         ),

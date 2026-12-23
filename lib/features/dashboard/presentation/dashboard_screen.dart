@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -24,6 +26,12 @@ class DashboardScreen extends ConsumerWidget {
     final debtSummary = ref.watch(debtSummaryProvider);
     final budgetStatus = ref.watch(budgetStatusProvider);
     final uid = ref.watch(activeUidProvider);
+    final theme = Theme.of(context);
+    final brightness = theme.brightness;
+    final paboColor = AppColors.paboFor(brightness);
+    final deboColor = AppColors.deboFor(brightness);
+    final warningColor = AppColors.warningFor(brightness);
+    final accentColor = AppColors.accentFor(brightness);
 
     final contacts = switch (ref.watch(contactsStreamProvider)) {
       AsyncData(:final value) => value,
@@ -48,13 +56,30 @@ class DashboardScreen extends ConsumerWidget {
       wallets: wallets,
       transactions: transactions,
       loanEntries: loanEntries,
+      brightness: brightness,
     );
+    final topSummaries = debtSummary.contactSummaries.take(5).toList();
 
     return Scaffold(
       appBar: AppBar(
         title: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
+            Container(
+              width: 30,
+              height: 30,
+              decoration: BoxDecoration(
+                color: accentColor.withAlpha(24),
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(color: accentColor.withAlpha(70)),
+              ),
+              child: Icon(
+                Icons.account_balance_wallet_rounded,
+                size: 17,
+                color: accentColor,
+              ),
+            ),
+            const SizedBox(width: 10),
             const Flexible(
               child: Text(
                 'HisabMate',
@@ -67,15 +92,16 @@ class DashboardScreen extends ConsumerWidget {
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                 decoration: BoxDecoration(
-                  color: AppColors.warningAmber.withAlpha(35),
+                  color: warningColor.withAlpha(30),
                   borderRadius: BorderRadius.circular(8),
+                  border: Border.all(color: warningColor.withAlpha(90)),
                 ),
-                child: const Text(
+                child: Text(
                   'DEMO',
                   style: TextStyle(
                     fontSize: 11,
                     fontWeight: FontWeight.w700,
-                    color: AppColors.warningAmber,
+                    color: warningColor,
                   ),
                 ),
               ),
@@ -87,7 +113,11 @@ class DashboardScreen extends ConsumerWidget {
             tooltip: 'Toggle Theme',
             onPressed: () =>
                 ref.read(themeModeProvider.notifier).toggleLightDark(),
-            icon: const Icon(Icons.brightness_6_rounded),
+            icon: Icon(
+              brightness == Brightness.dark
+                  ? Icons.light_mode_rounded
+                  : Icons.dark_mode_rounded,
+            ),
           ),
           IconButton(
             tooltip: 'Profile, QR & Nightly Reminder',
@@ -96,100 +126,173 @@ class DashboardScreen extends ConsumerWidget {
           ),
         ],
       ),
-      body: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 6, 16, 96),
-        children: [
-          const NetWorthHeroCard(),
-          const SizedBox(height: 10),
+      body: LayoutBuilder(
+        builder: (context, constraints) {
+          final isWide = constraints.maxWidth >= 700;
+          final maxContentWidth = isWide ? 820.0 : 600.0;
+          final horizontalPadding = math.max(
+            16.0,
+            (constraints.maxWidth - maxContentWidth) / 2,
+          );
 
-          if (budgetStatus != null) ...[
-            Card(
-              child: ListTile(
-                dense: true,
-                visualDensity: VisualDensity.compact,
-                leading: CircleAvatar(
-                  backgroundColor: AppColors.accentTeal.withAlpha(35),
-                  child: const Icon(
-                    Icons.shield_outlined,
-                    color: AppColors.accentTeal,
-                  ),
-                ),
-                title: Text(
-                  'Safe to Spend Today: ${Money.format(budgetStatus.safeToSpendTodayPaisa)}',
-                  style: const TextStyle(fontWeight: FontWeight.w700),
-                ),
-                subtitle: Text(
-                  'Monthly Spent: ${Money.format(budgetStatus.spentThisCyclePaisa)} / ${Money.format(budgetStatus.plan.totalLimitPaisa)} (${budgetStatus.remainingDaysInCycle}d left)',
-                ),
-                trailing: const Icon(Icons.chevron_right_rounded),
-                onTap: () => context.go('/budget'),
+          final balancesSection = Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              _SectionHeader(
+                title: 'Active Roommate Balances',
+                count: topSummaries.length,
               ),
-            ),
-            const SizedBox(height: 10),
-          ],
-
-          const TwoTapRoommateBar(),
-          const SizedBox(height: 12),
-
-          Text(
-            'Active Roommate Balances',
-            style: Theme.of(context)
-                .textTheme
-                .titleSmall
-                ?.copyWith(fontWeight: FontWeight.w700),
-          ),
-          const SizedBox(height: 8),
-          for (final item in debtSummary.contactSummaries.take(5))
-            Padding(
-              padding: const EdgeInsets.only(bottom: 8),
-              child: Card(
-                child: ListTile(
-                  onTap: () =>
-                      context.push('/lending/contact/${item.contact.id}'),
-                  leading: CircleAvatar(child: Text(item.contact.initials)),
-                  title: Text(
-                    item.contact.displayName,
-                    style: const TextStyle(fontWeight: FontWeight.w600),
-                  ),
-                  subtitle: Text(
-                    item.contact.isSyncedAppUser
-                        ? 'Synced • ${item.activeEntryCount} entries'
-                        : 'Offline Contact • ${item.activeEntryCount} entries',
-                  ),
-                  trailing: Text(
-                    item.isSettled
-                        ? 'Settled'
-                        : '${item.isPabo ? "Pabo " : "Debo "}${Money.format(item.absBalancePaisa)}',
-                    style: TextStyle(
-                      fontWeight: FontWeight.w700,
-                      color: item.isSettled
-                          ? null
-                          : (item.isPabo
-                              ? AppColors.paboGreen
-                              : AppColors.deboCoral),
+              const SizedBox(height: 8),
+              for (final item in topSummaries)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 8),
+                  child: Card(
+                    child: ListTile(
+                      contentPadding: const EdgeInsets.symmetric(
+                        horizontal: 14,
+                        vertical: 2,
+                      ),
+                      onTap: () =>
+                          context.push('/lending/contact/${item.contact.id}'),
+                      leading: CircleAvatar(
+                        backgroundColor: (item.isSettled
+                                ? accentColor
+                                : (item.isPabo ? paboColor : deboColor))
+                            .withAlpha(28),
+                        child: Text(
+                          item.contact.initials,
+                          style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w700,
+                            color: item.isSettled
+                                ? accentColor
+                                : (item.isPabo ? paboColor : deboColor),
+                          ),
+                        ),
+                      ),
+                      title: Text(
+                        item.contact.displayName,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(fontWeight: FontWeight.w600),
+                      ),
+                      subtitle: Text(
+                        item.contact.isSyncedAppUser
+                            ? 'Synced • ${item.activeEntryCount} entries'
+                            : 'Offline Contact • ${item.activeEntryCount} entries',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                      trailing: Text(
+                        item.isSettled
+                            ? 'Settled'
+                            : '${item.isPabo ? "Pabo " : "Debo "}${Money.format(item.absBalancePaisa)}',
+                        style: TextStyle(
+                          fontWeight: FontWeight.w700,
+                          fontFeatures: AppColors.tabularFigures,
+                          color: item.isSettled
+                              ? theme.colorScheme.onSurfaceVariant
+                              : (item.isPabo ? paboColor : deboColor),
+                        ),
+                      ),
                     ),
                   ),
                 ),
-              ),
-            ),
+            ],
+          );
 
-          if (activityFeed.isNotEmpty) ...[
-            const SizedBox(height: 14),
-            Text(
-              'Recent Hostel Activity',
-              style: Theme.of(context)
-                  .textTheme
-                  .titleSmall
-                  ?.copyWith(fontWeight: FontWeight.w700),
+          final activitySection = activityFeed.isEmpty
+              ? const SizedBox.shrink()
+              : Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    _SectionHeader(
+                      title: 'Recent Hostel Activity',
+                      count: activityFeed.length,
+                    ),
+                    const SizedBox(height: 8),
+                    for (final activity in activityFeed)
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 8),
+                        child: _ActivityRowCard(item: activity),
+                      ),
+                  ],
+                );
+
+          return ListView(
+            padding: EdgeInsets.fromLTRB(
+              horizontalPadding,
+              6,
+              horizontalPadding,
+              104,
             ),
-            const SizedBox(height: 8),
-            for (final activity in activityFeed)
-              Padding(
-                padding: const EdgeInsets.only(bottom: 8),
-                child: _ActivityRowCard(item: activity),
-              ),
-          ],
-        ],
+            children: [
+              const NetWorthHeroCard(),
+              const SizedBox(height: 8),
+
+              if (budgetStatus != null) ...[
+                Card(
+                  child: ListTile(
+                    dense: true,
+                    visualDensity: VisualDensity.compact,
+                    contentPadding: const EdgeInsets.symmetric(
+                      horizontal: 14,
+                      vertical: 0,
+                    ),
+                    leading: CircleAvatar(
+                      backgroundColor: accentColor.withAlpha(28),
+                      child: Icon(
+                        Icons.shield_outlined,
+                        color: accentColor,
+                        size: 20,
+                      ),
+                    ),
+                    title: Text(
+                      'Safe to Spend Today: ${Money.format(budgetStatus.safeToSpendTodayPaisa)}',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontWeight: FontWeight.w700,
+                        fontFeatures: AppColors.tabularFigures,
+                      ),
+                    ),
+                    subtitle: Text(
+                      'Monthly Spent: ${Money.format(budgetStatus.spentThisCyclePaisa)} / ${Money.format(budgetStatus.plan.totalLimitPaisa)} (${budgetStatus.remainingDaysInCycle}d left)',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontFeatures: AppColors.tabularFigures,
+                      ),
+                    ),
+                    trailing: const Icon(Icons.chevron_right_rounded),
+                    onTap: () => context.go('/budget'),
+                  ),
+                ),
+                const SizedBox(height: 8),
+              ],
+
+              const TwoTapRoommateBar(),
+              const SizedBox(height: 12),
+
+              if (isWide && activityFeed.isNotEmpty)
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(child: balancesSection),
+                    const SizedBox(width: 14),
+                    Expanded(child: activitySection),
+                  ],
+                )
+              else ...[
+                balancesSection,
+                if (activityFeed.isNotEmpty) ...[
+                  const SizedBox(height: 10),
+                  activitySection,
+                ],
+              ],
+            ],
+          );
+        },
       ),
     );
   }
@@ -200,7 +303,13 @@ class DashboardScreen extends ConsumerWidget {
     required List<Wallet> wallets,
     required List<WalletTransaction> transactions,
     required List<LoanEntry> loanEntries,
+    required Brightness brightness,
   }) {
+    final paboColor = AppColors.paboFor(brightness);
+    final deboColor = AppColors.deboFor(brightness);
+    final warningColor = AppColors.warningFor(brightness);
+    final accentColor = AppColors.accentFor(brightness);
+
     final contactById = {for (final c in contacts) c.id: c};
     final contactByConn = {
       for (final c in contacts)
@@ -254,7 +363,7 @@ class DashboardScreen extends ConsumerWidget {
           subtitle: subtitleParts.join(' • '),
           badgeLabel: badgeLabel,
           amountText: Money.format(entry.amountPaisa),
-          color: isPositivePabo ? AppColors.paboGreen : AppColors.deboCoral,
+          color: isPositivePabo ? paboColor : deboColor,
           icon: isRepayment
               ? Icons.handshake_outlined
               : (isPositivePabo
@@ -277,31 +386,31 @@ class DashboardScreen extends ConsumerWidget {
       final (badge, color, icon, amountPrefix) = switch (tx.type) {
         TransactionType.expense => (
             'Expense',
-            AppColors.deboCoral,
+            deboColor,
             category.icon,
             '-',
           ),
         TransactionType.transferFee => (
             'Cash-Out Fee',
-            AppColors.warningAmber,
+            warningColor,
             Icons.percent_rounded,
             '-',
           ),
         TransactionType.income => (
             'Allowance',
-            AppColors.paboGreen,
+            paboColor,
             Icons.south_west_rounded,
             '+',
           ),
         TransactionType.transfer => (
             'Transfer',
-            AppColors.accentTeal,
+            accentColor,
             Icons.swap_horiz_rounded,
             '',
           ),
         TransactionType.badDebtWriteOff => (
             'Write-Off',
-            AppColors.deboCoral,
+            deboColor,
             Icons.receipt_long_rounded,
             '-',
           ),
@@ -310,7 +419,7 @@ class DashboardScreen extends ConsumerWidget {
         TransactionType.repaymentIn ||
         TransactionType.repaymentOut => (
             tx.type.label,
-            AppColors.accentTeal,
+            accentColor,
             Icons.swap_horiz_rounded,
             '',
           ),
@@ -342,6 +451,49 @@ class DashboardScreen extends ConsumerWidget {
     });
 
     return items.take(8).toList();
+  }
+}
+
+class _SectionHeader extends StatelessWidget {
+  const _SectionHeader({required this.title, required this.count});
+
+  final String title;
+  final int count;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Row(
+      children: [
+        Expanded(
+          child: Text(
+            title,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: theme.textTheme.titleSmall?.copyWith(
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+        ),
+        const SizedBox(width: 8),
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+          decoration: BoxDecoration(
+            color: theme.colorScheme.surfaceContainerHighest.withAlpha(140),
+            borderRadius: BorderRadius.circular(20),
+          ),
+          child: Text(
+            '$count',
+            style: TextStyle(
+              fontSize: 11,
+              fontWeight: FontWeight.w700,
+              fontFeatures: AppColors.tabularFigures,
+              color: theme.colorScheme.onSurfaceVariant,
+            ),
+          ),
+        ),
+      ],
+    );
   }
 }
 
@@ -377,8 +529,9 @@ class _ActivityRowCard extends StatelessWidget {
     return Card(
       child: ListTile(
         dense: true,
+        contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 2),
         leading: CircleAvatar(
-          backgroundColor: item.color.withAlpha(28),
+          backgroundColor: item.color.withAlpha(26),
           child: Icon(item.icon, size: 18, color: item.color),
         ),
         title: Text(
@@ -400,6 +553,7 @@ class _ActivityRowCard extends StatelessWidget {
               item.amountText,
               style: TextStyle(
                 fontWeight: FontWeight.w700,
+                fontFeatures: AppColors.tabularFigures,
                 color: item.color,
               ),
             ),

@@ -19,6 +19,8 @@ class SafeToSpendGauge extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
+    final hairline = theme.colorScheme.outlineVariant.withAlpha(isDark ? 48 : 105);
     final isOverBudget = status.isOverBudget;
     final isDailyOverspent =
         status.spentTodayPaisa > status.safeToSpendTodayPaisa;
@@ -42,6 +44,10 @@ class SafeToSpendGauge extends StatelessWidget {
     final usedPercent = (status.progressRatio * 100).clamp(0, 999).round();
 
     return Card(
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(20),
+        side: BorderSide(color: hairline),
+      ),
       child: Padding(
         padding: const EdgeInsets.all(20),
         child: Column(
@@ -59,45 +65,57 @@ class SafeToSpendGauge extends StatelessWidget {
                   ),
                   child: Align(
                     alignment: const Alignment(0, 0.15),
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Text(
-                          'Safe Today',
-                          style: theme.textTheme.labelMedium?.copyWith(
-                            color: theme.colorScheme.onSurfaceVariant,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                        const SizedBox(height: 4),
-                        Text(
-                          Money.format(status.safeToSpendTodayPaisa),
-                          style: theme.textTheme.headlineMedium?.copyWith(
-                            fontWeight: FontWeight.w800,
-                            color: safeTodayColor,
-                          ),
-                        ),
-                        const SizedBox(height: 4),
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 10,
-                            vertical: 3,
-                          ),
-                          decoration: BoxDecoration(
-                            color: gaugeColor.withAlpha(28),
-                            borderRadius: BorderRadius.circular(999),
-                          ),
-                          child: Text(
-                            isOverBudget
-                                ? 'Over Monthly Cap'
-                                : '$usedPercent% of cycle used',
-                            style: theme.textTheme.labelSmall?.copyWith(
-                              color: gaugeColor,
-                              fontWeight: FontWeight.w700,
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 28),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(
+                            'Safe Today',
+                            style: theme.textTheme.labelMedium?.copyWith(
+                              color: theme.colorScheme.onSurfaceVariant,
+                              fontWeight: FontWeight.w600,
                             ),
                           ),
-                        ),
-                      ],
+                          const SizedBox(height: 4),
+                          FittedBox(
+                            fit: BoxFit.scaleDown,
+                            child: Text(
+                              Money.format(status.safeToSpendTodayPaisa),
+                              style: theme.textTheme.headlineMedium?.copyWith(
+                                fontWeight: FontWeight.w800,
+                                fontFeatures: const [
+                                  FontFeature.tabularFigures(),
+                                ],
+                                color: safeTodayColor,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(height: 4),
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 10,
+                              vertical: 3,
+                            ),
+                            decoration: BoxDecoration(
+                              color: gaugeColor.withAlpha(28),
+                              borderRadius: BorderRadius.circular(999),
+                            ),
+                            child: Text(
+                              isOverBudget
+                                  ? 'Over Monthly Cap'
+                                  : '$usedPercent% of cycle used',
+                              style: theme.textTheme.labelSmall?.copyWith(
+                                color: gaugeColor,
+                                fontWeight: FontWeight.w700,
+                                fontFeatures: const [
+                                  FontFeature.tabularFigures(),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
                   ),
                 ),
@@ -155,12 +173,14 @@ class SafeToSpendGauge extends StatelessWidget {
                   'Spent: ${Money.format(status.spentThisCyclePaisa)}',
                   style: theme.textTheme.bodySmall?.copyWith(
                     fontWeight: FontWeight.w600,
+                    fontFeatures: const [FontFeature.tabularFigures()],
                   ),
                 ),
                 Text(
                   'Target: ${Money.format(status.plan.totalLimitPaisa)}',
                   style: theme.textTheme.bodySmall?.copyWith(
                     fontWeight: FontWeight.w600,
+                    fontFeatures: const [FontFeature.tabularFigures()],
                   ),
                 ),
               ],
@@ -197,18 +217,23 @@ class _GaugeMetricTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
     final effectiveValueColor = highlightColor ?? valueColor;
 
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
       decoration: BoxDecoration(
         color: highlightColor != null
-            ? highlightColor!.withAlpha(24)
-            : theme.colorScheme.surfaceContainerHighest.withAlpha(90),
+            ? highlightColor!.withAlpha(isDark ? 24 : 20)
+            : theme.colorScheme.surfaceContainerHighest.withAlpha(
+                isDark ? 90 : 120,
+              ),
         borderRadius: BorderRadius.circular(14),
-        border: highlightColor != null
-            ? Border.all(color: highlightColor!.withAlpha(140))
-            : null,
+        border: Border.all(
+          color: highlightColor != null
+              ? highlightColor!.withAlpha(140)
+              : theme.colorScheme.outlineVariant.withAlpha(isDark ? 40 : 90),
+        ),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -222,11 +247,16 @@ class _GaugeMetricTile extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 4),
-          Text(
-            value,
-            style: theme.textTheme.titleMedium?.copyWith(
-              fontWeight: FontWeight.w800,
-              color: effectiveValueColor,
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerLeft,
+            child: Text(
+              value,
+              style: theme.textTheme.titleMedium?.copyWith(
+                fontWeight: FontWeight.w800,
+                fontFeatures: const [FontFeature.tabularFigures()],
+                color: effectiveValueColor,
+              ),
             ),
           ),
           if (badgeText != null) ...[

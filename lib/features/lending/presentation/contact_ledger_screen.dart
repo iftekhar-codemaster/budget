@@ -77,8 +77,15 @@ class ContactLedgerScreen extends ConsumerWidget {
     }
 
     final dateFmt = DateFormat('d MMM, h:mm a');
+    final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
+    final hairline = theme.colorScheme.outlineVariant.withAlpha(isDark ? 48 : 105);
+    final heroAccent = netPaisa == 0
+        ? theme.colorScheme.outline
+        : (netPaisa > 0 ? AppColors.paboGreen : AppColors.deboCoral);
 
     return Scaffold(
+      resizeToAvoidBottomInset: false,
       appBar: AppBar(
         title: Text(contact.displayName),
         actions: [
@@ -97,315 +104,379 @@ class ContactLedgerScreen extends ConsumerWidget {
           ),
         ],
       ),
-      body: Column(
-        children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 12, 16, 10),
-            child: Card(
-              child: Padding(
-                padding: const EdgeInsets.all(16),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                netPaisa == 0
-                                    ? 'All Settled Up'
-                                    : (netPaisa > 0
-                                          ? '${contact.displayName} owes you (Pabo)'
-                                          : 'You owe ${contact.displayName} (Debo)'),
-                                style: Theme.of(context).textTheme.labelMedium,
-                              ),
-                              const SizedBox(height: 4),
-                              Text(
-                                Money.format(netPaisa.abs()),
-                                style: Theme.of(context)
-                                    .textTheme
-                                    .headlineMedium
-                                    ?.copyWith(
-                                      fontWeight: FontWeight.w800,
-                                      color: netPaisa == 0
-                                          ? null
-                                          : (netPaisa > 0
-                                                ? AppColors.paboGreen
-                                                : AppColors.deboCoral),
-                                    ),
-                              ),
-                            ],
-                          ),
-                        ),
-                        if (netPaisa != 0)
-                          FilledButton.tonalIcon(
-                            onPressed: () => _showSettleUpSheet(
-                              context: context,
-                              ref: ref,
-                              uid: uid,
-                              contact: contact,
-                              netPaisa: netPaisa,
-                              wallets: wallets,
-                            ),
-                            icon: const Icon(Icons.done_all_rounded),
-                            label: const Text('Settle Up'),
-                          ),
-                      ],
+      body: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 820),
+          child: Column(
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 12, 16, 10),
+                child: Card(
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(20),
+                    side: BorderSide(
+                      color: netPaisa == 0
+                          ? hairline
+                          : heroAccent.withAlpha(isDark ? 90 : 85),
                     ),
-                    const SizedBox(height: 10),
-                    Wrap(
-                      spacing: 8,
-                      runSpacing: 6,
+                  ),
+                  child: Padding(
+                    padding: const EdgeInsets.all(16),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        _MetaBadge(
-                          icon: contact.isSyncedAppUser
-                              ? Icons.cloud_done_rounded
-                              : Icons.smartphone_rounded,
-                          label: contact.isSyncedAppUser
-                              ? 'Synced Friend'
-                              : 'Local Contact',
-                          color: contact.isSyncedAppUser
-                              ? AppColors.accentTeal
-                              : Theme.of(context).colorScheme.outline,
-                        ),
-                        if (contact.shortCode != null)
-                          _MetaBadge(
-                            icon: Icons.tag_rounded,
-                            label: contact.shortCode!,
-                            color: Theme.of(context).colorScheme.primary,
-                          ),
-                        _MetaBadge(
-                          icon: Icons.receipt_long_rounded,
-                          label: '${entries.length} entries',
-                          color: Theme.of(context).colorScheme.secondary,
-                        ),
-                      ],
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ),
-          Expanded(
-            child: entries.isEmpty
-                ? const Center(
-                    child: Text('No active entries yet.'),
-                  )
-                : ListView.separated(
-                    padding: const EdgeInsets.fromLTRB(16, 4, 16, 32),
-                    itemCount: entries.length + pendingForContact.length,
-                    separatorBuilder: (_, _) => const SizedBox(height: 8),
-                    itemBuilder: (context, index) {
-                      if (index < pendingForContact.length) {
-                        return CounterpartyResolutionCard(
-                          key: ValueKey(
-                            'contact_pending_${pendingForContact[index].id}',
-                          ),
-                          entry: pendingForContact[index],
-                          currentUid: uid,
-                          contact: contact,
-                        );
-                      }
-
-                      final entry = entries[index - pendingForContact.length];
-                      final delta = entry.signedDeltaForViewer(uid);
-                      final isPositive = delta > 0;
-                      final walletName = entry.creatorWalletId != null
-                          ? walletById[entry.creatorWalletId!]?.name
-                          : null;
-
-                      return Card(
-                        child: InkWell(
-                          borderRadius: BorderRadius.circular(18),
-                          onLongPress: () => _showEntryActionMenu(
-                            context: context,
-                            ref: ref,
-                            uid: uid,
-                            entry: entry,
-                          ),
-                          child: Padding(
-                            padding: const EdgeInsets.fromLTRB(14, 12, 6, 12),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Row(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Expanded(
-                                      child: Column(
-                                        crossAxisAlignment:
-                                            CrossAxisAlignment.start,
-                                        children: [
-                                          Text(
-                                            entry.note.trim().isEmpty
-                                                ? entry.entryType.label
-                                                : entry.note.trim(),
-                                            style: const TextStyle(
-                                              fontWeight: FontWeight.w700,
-                                              fontSize: 15,
-                                            ),
-                                          ),
-                                          const SizedBox(height: 4),
-                                          Text(
-                                            dateFmt.format(entry.occurredAt),
-                                            style: Theme.of(
-                                              context,
-                                            ).textTheme.bodySmall,
-                                          ),
-                                        ],
-                                      ),
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    netPaisa == 0
+                                        ? 'All Settled Up'
+                                        : (netPaisa > 0
+                                              ? '${contact.displayName} owes you (Pabo)'
+                                              : 'You owe ${contact.displayName} (Debo)'),
+                                    maxLines: 2,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: theme.textTheme.labelMedium?.copyWith(
+                                      color: theme.colorScheme.onSurfaceVariant,
                                     ),
-                                    const SizedBox(width: 8),
-                                    Text(
-                                      Money.format(delta, showPlusSign: true),
-                                      style: TextStyle(
-                                        fontWeight: FontWeight.w800,
-                                        fontSize: 15,
-                                        color: isPositive
-                                            ? AppColors.paboGreen
-                                            : AppColors.deboCoral,
-                                      ),
-                                    ),
-                                    PopupMenuButton<_EntryMenuAction>(
-                                      tooltip: 'Entry actions',
-                                      onSelected: (action) {
-                                        switch (action) {
-                                          case _EntryMenuAction.dispute:
-                                            _showDisputeDialog(
-                                              context: context,
-                                              ref: ref,
-                                              uid: uid,
-                                              entry: entry,
-                                            );
-                                          case _EntryMenuAction.delete:
-                                            _showDeleteDialog(
-                                              context: context,
-                                              ref: ref,
-                                              uid: uid,
-                                              entry: entry,
-                                            );
-                                        }
-                                      },
-                                      itemBuilder: (_) => const [
-                                        PopupMenuItem<_EntryMenuAction>(
-                                          value: _EntryMenuAction.dispute,
-                                          child: Row(
-                                            children: [
-                                              Icon(
-                                                Icons.flag_outlined,
-                                                size: 18,
-                                              ),
-                                              SizedBox(width: 8),
-                                              Flexible(
-                                                child: Text(
-                                                  'Flag Mistake / Dispute',
-                                                ),
-                                              ),
-                                            ],
-                                          ),
-                                        ),
-                                        PopupMenuItem<_EntryMenuAction>(
-                                          value: _EntryMenuAction.delete,
-                                          child: Row(
-                                            children: [
-                                              Icon(
-                                                Icons.delete_outline_rounded,
-                                                size: 18,
-                                                color: AppColors.deboCoral,
-                                              ),
-                                              SizedBox(width: 8),
-                                              Flexible(
-                                                child: Text('Delete Entry'),
-                                              ),
-                                            ],
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                  ],
-                                ),
-                                const SizedBox(height: 8),
-                                Wrap(
-                                  spacing: 6,
-                                  runSpacing: 6,
-                                  children: [
-                                    if (walletName != null)
-                                      _MetaBadge(
-                                        icon: Icons
-                                            .account_balance_wallet_outlined,
-                                        label: walletName,
-                                        color: Theme.of(
-                                          context,
-                                        ).colorScheme.primary,
-                                      ),
-                                    _MetaBadge(
-                                      icon: entry.isSharedSynced
-                                          ? Icons.cloud_done_outlined
-                                          : Icons.smartphone_rounded,
-                                      label: entry.isSharedSynced
-                                          ? 'Synced'
-                                          : 'Local',
-                                      color: entry.isSharedSynced
-                                          ? AppColors.accentTeal
-                                          : Theme.of(
-                                              context,
-                                            ).colorScheme.outline,
-                                    ),
-                                    if (entry.entryType.wireValue != 'loan')
-                                      _MetaBadge(
-                                        icon: Icons.payments_outlined,
-                                        label: entry.entryType.label,
-                                        color: AppColors.paboGreen,
-                                      ),
-                                    if (entry.isDisputed)
-                                      const _MetaBadge(
-                                        icon: Icons.warning_amber_rounded,
-                                        label: 'Disputed',
-                                        color: AppColors.deboCoral,
-                                      ),
-                                  ],
-                                ),
-                                if (entry.isDisputed &&
-                                    entry.disputeReason != null &&
-                                    entry.disputeReason!.trim().isNotEmpty) ...[
-                                  const SizedBox(height: 8),
-                                  Container(
-                                    width: double.infinity,
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 10,
-                                      vertical: 8,
-                                    ),
-                                    decoration: BoxDecoration(
-                                      color: AppColors.deboCoral.withAlpha(24),
-                                      borderRadius: BorderRadius.circular(10),
-                                      border: Border.all(
-                                        color: AppColors.deboCoral.withAlpha(
-                                          90,
-                                        ),
-                                      ),
-                                    ),
+                                  ),
+                                  const SizedBox(height: 4),
+                                  FittedBox(
+                                    fit: BoxFit.scaleDown,
+                                    alignment: Alignment.centerLeft,
                                     child: Text(
-                                      'Dispute reason: ${entry.disputeReason!.trim()}',
-                                      style: const TextStyle(
-                                        fontSize: 12,
-                                        fontWeight: FontWeight.w600,
-                                        color: AppColors.deboCoral,
-                                      ),
+                                      Money.format(netPaisa.abs()),
+                                      style: theme.textTheme.headlineMedium
+                                          ?.copyWith(
+                                            fontWeight: FontWeight.w800,
+                                            fontFeatures: const [
+                                              FontFeature.tabularFigures(),
+                                            ],
+                                            color: netPaisa == 0
+                                                ? null
+                                                : heroAccent,
+                                          ),
                                     ),
                                   ),
                                 ],
-                              ],
+                              ),
                             ),
-                          ),
+                            if (netPaisa != 0) ...[
+                              const SizedBox(width: 12),
+                              FilledButton.tonalIcon(
+                                onPressed: () => _showSettleUpSheet(
+                                  context: context,
+                                  ref: ref,
+                                  uid: uid,
+                                  contact: contact,
+                                  netPaisa: netPaisa,
+                                  wallets: wallets,
+                                ),
+                                icon: const Icon(Icons.done_all_rounded),
+                                label: const Text('Settle Up'),
+                              ),
+                            ],
+                          ],
                         ),
-                      );
-                    },
+                        const SizedBox(height: 10),
+                        Wrap(
+                          spacing: 8,
+                          runSpacing: 6,
+                          children: [
+                            _MetaBadge(
+                              icon: contact.isSyncedAppUser
+                                  ? Icons.cloud_done_rounded
+                                  : Icons.smartphone_rounded,
+                              label: contact.isSyncedAppUser
+                                  ? 'Synced Friend'
+                                  : 'Local Contact',
+                              color: contact.isSyncedAppUser
+                                  ? AppColors.accentTeal
+                                  : theme.colorScheme.outline,
+                            ),
+                            if (contact.shortCode != null)
+                              _MetaBadge(
+                                icon: Icons.tag_rounded,
+                                label: contact.shortCode!,
+                                color: theme.colorScheme.primary,
+                              ),
+                            _MetaBadge(
+                              icon: Icons.receipt_long_rounded,
+                              label: '${entries.length} entries',
+                              color: theme.colorScheme.secondary,
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
                   ),
+                ),
+              ),
+              Expanded(
+                child: entries.isEmpty
+                    ? const Center(
+                        child: Text('No active entries yet.'),
+                      )
+                    : ListView.separated(
+                        padding: const EdgeInsets.fromLTRB(16, 4, 16, 32),
+                        itemCount: entries.length + pendingForContact.length,
+                        separatorBuilder: (_, _) => const SizedBox(height: 8),
+                        itemBuilder: (context, index) {
+                          if (index < pendingForContact.length) {
+                            return CounterpartyResolutionCard(
+                              key: ValueKey(
+                                'contact_pending_${pendingForContact[index].id}',
+                              ),
+                              entry: pendingForContact[index],
+                              currentUid: uid,
+                              contact: contact,
+                            );
+                          }
+
+                          final entry =
+                              entries[index - pendingForContact.length];
+                          final delta = entry.signedDeltaForViewer(uid);
+                          final isPositive = delta > 0;
+                          final walletName = entry.creatorWalletId != null
+                              ? walletById[entry.creatorWalletId!]?.name
+                              : null;
+
+                          return Card(
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(18),
+                              side: BorderSide(
+                                color: entry.isDisputed
+                                    ? AppColors.deboCoral.withAlpha(140)
+                                    : hairline,
+                              ),
+                            ),
+                            child: InkWell(
+                              borderRadius: BorderRadius.circular(18),
+                              onLongPress: () => _showEntryActionMenu(
+                                context: context,
+                                ref: ref,
+                                uid: uid,
+                                entry: entry,
+                              ),
+                              child: Padding(
+                                padding: const EdgeInsets.fromLTRB(
+                                  14,
+                                  12,
+                                  6,
+                                  12,
+                                ),
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Row(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        Expanded(
+                                          child: Column(
+                                            crossAxisAlignment:
+                                                CrossAxisAlignment.start,
+                                            children: [
+                                              Text(
+                                                entry.note.trim().isEmpty
+                                                    ? entry.entryType.label
+                                                    : entry.note.trim(),
+                                                style: const TextStyle(
+                                                  fontWeight: FontWeight.w700,
+                                                  fontSize: 15,
+                                                ),
+                                              ),
+                                              const SizedBox(height: 4),
+                                              Text(
+                                                dateFmt.format(
+                                                  entry.occurredAt,
+                                                ),
+                                                style: theme.textTheme.bodySmall
+                                                    ?.copyWith(
+                                                      color: theme
+                                                          .colorScheme
+                                                          .onSurfaceVariant,
+                                                    ),
+                                              ),
+                                            ],
+                                          ),
+                                        ),
+                                        const SizedBox(width: 8),
+                                        ConstrainedBox(
+                                          constraints: const BoxConstraints(
+                                            maxWidth: 110,
+                                          ),
+                                          child: FittedBox(
+                                            fit: BoxFit.scaleDown,
+                                            alignment: Alignment.centerRight,
+                                            child: Text(
+                                              Money.format(
+                                                delta,
+                                                showPlusSign: true,
+                                              ),
+                                              style: TextStyle(
+                                                fontWeight: FontWeight.w800,
+                                                fontSize: 15,
+                                                fontFeatures: const [
+                                                  FontFeature.tabularFigures(),
+                                                ],
+                                                color: isPositive
+                                                    ? AppColors.paboGreen
+                                                    : AppColors.deboCoral,
+                                              ),
+                                            ),
+                                          ),
+                                        ),
+                                        PopupMenuButton<_EntryMenuAction>(
+                                          tooltip: 'Entry actions',
+                                          padding: const EdgeInsets.all(4),
+                                          constraints: const BoxConstraints(
+                                            minWidth: 36,
+                                            minHeight: 36,
+                                          ),
+                                          onSelected: (action) {
+                                            switch (action) {
+                                              case _EntryMenuAction.dispute:
+                                                _showDisputeDialog(
+                                                  context: context,
+                                                  ref: ref,
+                                                  uid: uid,
+                                                  entry: entry,
+                                                );
+                                              case _EntryMenuAction.delete:
+                                                _showDeleteDialog(
+                                                  context: context,
+                                                  ref: ref,
+                                                  uid: uid,
+                                                  entry: entry,
+                                                );
+                                            }
+                                          },
+                                          itemBuilder: (_) => const [
+                                            PopupMenuItem<_EntryMenuAction>(
+                                              value: _EntryMenuAction.dispute,
+                                              child: Row(
+                                                children: [
+                                                  Icon(
+                                                    Icons.flag_outlined,
+                                                    size: 18,
+                                                  ),
+                                                  SizedBox(width: 8),
+                                                  Flexible(
+                                                    child: Text(
+                                                      'Flag Mistake / Dispute',
+                                                    ),
+                                                  ),
+                                                ],
+                                              ),
+                                            ),
+                                            PopupMenuItem<_EntryMenuAction>(
+                                              value: _EntryMenuAction.delete,
+                                              child: Row(
+                                                children: [
+                                                  Icon(
+                                                    Icons
+                                                        .delete_outline_rounded,
+                                                    size: 18,
+                                                    color: AppColors.deboCoral,
+                                                  ),
+                                                  SizedBox(width: 8),
+                                                  Flexible(
+                                                    child: Text('Delete Entry'),
+                                                  ),
+                                                ],
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                      ],
+                                    ),
+                                    const SizedBox(height: 8),
+                                    Wrap(
+                                      spacing: 6,
+                                      runSpacing: 6,
+                                      children: [
+                                        if (walletName != null)
+                                          _MetaBadge(
+                                            icon: Icons
+                                                .account_balance_wallet_outlined,
+                                            label: walletName,
+                                            color: theme.colorScheme.primary,
+                                          ),
+                                        _MetaBadge(
+                                          icon: entry.isSharedSynced
+                                              ? Icons.cloud_done_outlined
+                                              : Icons.smartphone_rounded,
+                                          label: entry.isSharedSynced
+                                              ? 'Synced'
+                                              : 'Local',
+                                          color: entry.isSharedSynced
+                                              ? AppColors.accentTeal
+                                              : theme.colorScheme.outline,
+                                        ),
+                                        if (entry.entryType.wireValue != 'loan')
+                                          _MetaBadge(
+                                            icon: Icons.payments_outlined,
+                                            label: entry.entryType.label,
+                                            color: AppColors.paboGreen,
+                                          ),
+                                        if (entry.isDisputed)
+                                          const _MetaBadge(
+                                            icon: Icons.warning_amber_rounded,
+                                            label: 'Disputed',
+                                            color: AppColors.deboCoral,
+                                          ),
+                                      ],
+                                    ),
+                                    if (entry.isDisputed &&
+                                        entry.disputeReason != null &&
+                                        entry.disputeReason!
+                                            .trim()
+                                            .isNotEmpty) ...[
+                                      const SizedBox(height: 8),
+                                      Container(
+                                        width: double.infinity,
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 10,
+                                          vertical: 8,
+                                        ),
+                                        decoration: BoxDecoration(
+                                          color: AppColors.deboCoral.withAlpha(
+                                            24,
+                                          ),
+                                          borderRadius: BorderRadius.circular(
+                                            10,
+                                          ),
+                                          border: Border.all(
+                                            color: AppColors.deboCoral
+                                                .withAlpha(90),
+                                          ),
+                                        ),
+                                        child: Text(
+                                          'Dispute reason: ${entry.disputeReason!.trim()}',
+                                          style: const TextStyle(
+                                            fontSize: 12,
+                                            fontWeight: FontWeight.w600,
+                                            color: AppColors.deboCoral,
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                  ],
+                                ),
+                              ),
+                            ),
+                          );
+                        },
+                      ),
+              ),
+            ],
           ),
-        ],
+        ),
       ),
     );
   }
@@ -544,6 +615,8 @@ class ContactLedgerScreen extends ConsumerWidget {
     showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
+      useSafeArea: true,
+      constraints: const BoxConstraints(maxWidth: 560),
       builder: (sheetCtx) => _SettleUpSheet(
         uid: uid,
         contact: contact,
@@ -560,86 +633,96 @@ class ContactLedgerScreen extends ConsumerWidget {
     showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
+      useSafeArea: true,
+      constraints: const BoxConstraints(maxWidth: 560),
       builder: (sheetCtx) => SafeArea(
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(16, 16, 16, 20),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Row(
-                children: [
-                  const Icon(
-                    Icons.receipt_long_rounded,
-                    color: AppColors.accentTeal,
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Text(
-                      'WhatsApp / Messenger Receipt',
-                      style: Theme.of(sheetCtx).textTheme.titleMedium?.copyWith(
-                        fontWeight: FontWeight.w700,
+          padding: EdgeInsets.fromLTRB(
+            16,
+            8,
+            16,
+            MediaQuery.viewInsetsOf(sheetCtx).bottom + 20,
+          ),
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
+                  children: [
+                        const Icon(
+                          Icons.receipt_long_rounded,
+                          color: AppColors.accentTeal,
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            'WhatsApp / Messenger Receipt',
+                            style: Theme.of(sheetCtx).textTheme.titleMedium
+                                ?.copyWith(
+                                  fontWeight: FontWeight.w700,
+                                ),
+                          ),
+                        ),
+                        IconButton(
+                          onPressed: () => Navigator.of(sheetCtx).pop(),
+                          icon: const Icon(Icons.close_rounded),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 10),
+                    ConstrainedBox(
+                      constraints: const BoxConstraints(maxHeight: 320),
+                      child: Card(
+                        child: SingleChildScrollView(
+                          padding: const EdgeInsets.all(14),
+                          child: SelectableText(
+                            receiptText,
+                            style: const TextStyle(
+                              fontFamily: 'monospace',
+                              fontSize: 13,
+                              height: 1.4,
+                            ),
+                          ),
+                        ),
                       ),
                     ),
-                  ),
-                  IconButton(
-                    onPressed: () => Navigator.of(sheetCtx).pop(),
-                    icon: const Icon(Icons.close_rounded),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 10),
-              ConstrainedBox(
-                constraints: const BoxConstraints(maxHeight: 320),
-                child: Card(
-                  child: SingleChildScrollView(
-                    padding: const EdgeInsets.all(14),
-                    child: SelectableText(
-                      receiptText,
-                      style: const TextStyle(
-                        fontFamily: 'monospace',
-                        fontSize: 13,
-                        height: 1.4,
-                      ),
+                    const SizedBox(height: 14),
+                    FilledButton.icon(
+                      onPressed: () async {
+                        await SharePlus.instance.share(
+                          ShareParams(text: receiptText),
+                        );
+                      },
+                      icon: const Icon(Icons.share_rounded),
+                      label: const Text('Share via WhatsApp / Apps'),
                     ),
-                  ),
+                    const SizedBox(height: 8),
+                    OutlinedButton.icon(
+                      onPressed: () async {
+                        await Clipboard.setData(
+                          ClipboardData(text: receiptText),
+                        );
+                        if (sheetCtx.mounted) {
+                          Navigator.of(sheetCtx).pop();
+                        }
+                        if (context.mounted) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            const SnackBar(
+                              content: Text('Receipt copied to clipboard'),
+                            ),
+                          );
+                        }
+                      },
+                      icon: const Icon(Icons.copy_rounded),
+                      label: const Text('Copy Text'),
+                    ),
+                  ],
                 ),
               ),
-              const SizedBox(height: 14),
-              FilledButton.icon(
-                onPressed: () async {
-                  await SharePlus.instance.share(
-                    ShareParams(text: receiptText),
-                  );
-                },
-                icon: const Icon(Icons.share_rounded),
-                label: const Text('Share via WhatsApp / Apps'),
-              ),
-              const SizedBox(height: 8),
-              OutlinedButton.icon(
-                onPressed: () async {
-                  await Clipboard.setData(
-                    ClipboardData(text: receiptText),
-                  );
-                  if (sheetCtx.mounted) {
-                    Navigator.of(sheetCtx).pop();
-                  }
-                  if (context.mounted) {
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(
-                        content: Text('Receipt copied to clipboard'),
-                      ),
-                    );
-                  }
-                },
-                icon: const Icon(Icons.copy_rounded),
-                label: const Text('Copy Text'),
-              ),
-            ],
+            ),
           ),
-        ),
-      ),
-    );
+        );
   }
 }
 
@@ -750,9 +833,9 @@ class _SettleUpSheetState extends ConsumerState<_SettleUpSheet> {
       child: Padding(
         padding: EdgeInsets.fromLTRB(
           16,
+          8,
           16,
-          16,
-          MediaQuery.of(context).viewInsets.bottom + 20,
+          MediaQuery.viewInsetsOf(context).bottom + 20,
         ),
         child: SingleChildScrollView(
           child: Column(
@@ -760,18 +843,20 @@ class _SettleUpSheetState extends ConsumerState<_SettleUpSheet> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Text(
-                _viewerOwes
-                    ? 'Pay Back ${widget.contact.displayName}'
-                    : 'Receive Repayment from ${widget.contact.displayName}',
-                style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-              const SizedBox(height: 4),
-              Text(
-                'Outstanding balance: ${Money.format(_maxPaisa)}',
-                style: Theme.of(context).textTheme.bodySmall,
-              ),
+                    _viewerOwes
+                        ? 'Pay Back ${widget.contact.displayName}'
+                        : 'Receive Repayment from ${widget.contact.displayName}',
+                    style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    'Outstanding balance: ${Money.format(_maxPaisa)}',
+                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                      fontFeatures: const [FontFeature.tabularFigures()],
+                    ),
+                  ),
               const SizedBox(height: 12),
               TextField(
                 controller: _amountCtrl,
@@ -856,6 +941,7 @@ class _SettleUpSheetState extends ConsumerState<_SettleUpSheet> {
                   style: TextStyle(
                     fontSize: 12,
                     fontWeight: FontWeight.w600,
+                    fontFeatures: const [FontFeature.tabularFigures()],
                     color: parsedPreview == _maxPaisa
                         ? AppColors.paboGreen
                         : AppColors.warningAmber,

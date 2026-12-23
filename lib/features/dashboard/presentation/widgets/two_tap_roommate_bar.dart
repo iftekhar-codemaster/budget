@@ -42,114 +42,154 @@ class _TwoTapRoommateBarState extends ConsumerState<TwoTapRoommateBar> {
       _selectedWalletId = cashId;
     }
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Row(
+    final theme = Theme.of(context);
+    final brightness = theme.brightness;
+    final accentColor = AppColors.accentFor(brightness);
+
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Expanded(
-              child: Text(
-                '2-Tap Instant Lend',
-                style: Theme.of(context)
-                    .textTheme
-                    .titleSmall
-                    ?.copyWith(fontWeight: FontWeight.w700),
-              ),
-            ),
-            _WalletQuickToggle(
-              cashLabel: cashWallet?.name ?? 'Hand Cash',
-              bkashLabel: bkashWallet?.name ?? 'bKash',
-              isCashSelected: _selectedWalletId == cashId,
-              onSelectCash: () => setState(() => _selectedWalletId = cashId),
-              onSelectBkash: () => setState(() => _selectedWalletId = bkashId),
-            ),
-          ],
-        ),
-        const SizedBox(height: 6),
-        SizedBox(
-          height: 36,
-          child: ListView.separated(
-            scrollDirection: Axis.horizontal,
-            itemCount: QuickPresets.microAmountsPaisa.length,
-            separatorBuilder: (_, _) => const SizedBox(width: 8),
-            itemBuilder: (context, index) {
-              final preset = QuickPresets.microAmountsPaisa[index];
-              final isSelected = _selectedPaisa == preset;
-              return ChoiceChip(
-                label: Text(
-                  Money.format(preset),
-                  style: TextStyle(
-                    fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    '2-Tap Instant Lend',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.titleSmall?.copyWith(
+                      fontWeight: FontWeight.w700,
+                    ),
                   ),
                 ),
-                selected: isSelected,
-                visualDensity: VisualDensity.compact,
-                onSelected: (_) => setState(() => _selectedPaisa = preset),
-              );
-            },
-          ),
-        ),
-        const SizedBox(height: 6),
-        if (pinnedContacts.isEmpty)
-          Card(
-            child: Padding(
-              padding: const EdgeInsets.all(12),
-              child: Text(
-                'Pin roommates in Khata to enable 2-tap instant lending.',
-                style: Theme.of(context).textTheme.bodySmall,
+                const SizedBox(width: 8),
+                Flexible(
+                  child: _WalletQuickToggle(
+                    cashLabel: cashWallet?.name ?? 'Hand Cash',
+                    bkashLabel: bkashWallet?.name ?? 'bKash',
+                    isCashSelected: _selectedWalletId == cashId,
+                    onSelectCash: () =>
+                        setState(() => _selectedWalletId = cashId),
+                    onSelectBkash: () =>
+                        setState(() => _selectedWalletId = bkashId),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 6),
+            SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: Row(
+                children: [
+                  for (var i = 0;
+                      i < QuickPresets.microAmountsPaisa.length;
+                      i++) ...[
+                    if (i > 0) const SizedBox(width: 8),
+                    Builder(
+                      builder: (context) {
+                        final preset = QuickPresets.microAmountsPaisa[i];
+                        final isSelected = _selectedPaisa == preset;
+                        return ChoiceChip(
+                          label: Text(
+                            Money.format(preset),
+                            style: TextStyle(
+                              fontWeight: isSelected
+                                  ? FontWeight.w700
+                                  : FontWeight.w500,
+                              fontFeatures: AppColors.tabularFigures,
+                            ),
+                          ),
+                          selected: isSelected,
+                          visualDensity: VisualDensity.compact,
+                          onSelected: (_) =>
+                              setState(() => _selectedPaisa = preset),
+                        );
+                      },
+                    ),
+                  ],
+                ],
               ),
             ),
-          )
-        else
-          SizedBox(
-            height: 68,
-            child: ListView.separated(
-              scrollDirection: Axis.horizontal,
-              itemCount: pinnedContacts.length,
-              separatorBuilder: (_, _) => const SizedBox(width: 10),
-              itemBuilder: (context, index) {
-                final friend = pinnedContacts[index];
-                return ActionChip(
-                  avatar: CircleAvatar(
-                    radius: 14,
-                    backgroundColor: AppColors.primarySeed.withAlpha(35),
-                    child: Text(
-                      friend.initials,
-                      style: const TextStyle(
-                        fontSize: 10,
-                        fontWeight: FontWeight.w700,
+            const SizedBox(height: 6),
+            if (pinnedContacts.isEmpty)
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: theme.colorScheme.surfaceContainerHighest
+                      .withAlpha(110),
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Text(
+                  'Pin roommates in Khata to enable 2-tap instant lending.',
+                  style: theme.textTheme.bodySmall,
+                ),
+              )
+            else
+              SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                child: Row(
+                  children: [
+                    for (var i = 0; i < pinnedContacts.length; i++) ...[
+                      if (i > 0) const SizedBox(width: 10),
+                      Builder(
+                        builder: (context) {
+                          final friend = pinnedContacts[i];
+                          return ActionChip(
+                            avatar: CircleAvatar(
+                              radius: 14,
+                              backgroundColor: accentColor.withAlpha(32),
+                              child: Text(
+                                friend.initials,
+                                style: TextStyle(
+                                  fontSize: 10,
+                                  fontWeight: FontWeight.w700,
+                                  color: accentColor,
+                                ),
+                              ),
+                            ),
+                            label: Padding(
+                              padding: const EdgeInsets.symmetric(vertical: 4),
+                              child: Column(
+                                mainAxisSize: MainAxisSize.min,
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    friend.displayName,
+                                    style: const TextStyle(
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                  ),
+                                  Text(
+                                    'Lent ${Money.format(_selectedPaisa)}',
+                                    style: theme.textTheme.bodySmall?.copyWith(
+                                      fontFeatures: AppColors.tabularFigures,
+                                      color:
+                                          theme.colorScheme.onSurfaceVariant,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            onPressed: _isSubmitting
+                                ? null
+                                : () => _handleQuickLend(
+                                      context: context,
+                                      uid: uid,
+                                      friend: friend,
+                                    ),
+                          );
+                        },
                       ),
-                    ),
-                  ),
-                  label: Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 4),
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          friend.displayName,
-                          style: const TextStyle(fontWeight: FontWeight.w700),
-                        ),
-                        Text(
-                          'Lent ${Money.format(_selectedPaisa)}',
-                          style: Theme.of(context).textTheme.bodySmall,
-                        ),
-                      ],
-                    ),
-                  ),
-                  onPressed: _isSubmitting
-                      ? null
-                      : () => _handleQuickLend(
-                            context: context,
-                            uid: uid,
-                            friend: friend,
-                          ),
-                );
-              },
-            ),
-          ),
-      ],
+                    ],
+                  ],
+                ),
+              ),
+          ],
+        ),
+      ),
     );
   }
 
@@ -225,28 +265,42 @@ class _WalletQuickToggle extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colorScheme = Theme.of(context).colorScheme;
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+    final brightness = theme.brightness;
+    final cashColor = brightness == Brightness.light
+        ? AppColors.lightPaboText
+        : AppColors.handCashEmerald;
+    final bkashColor = brightness == Brightness.light
+        ? const Color(0xFFBE185D)
+        : AppColors.bkashPink;
+
     return Container(
-      padding: const EdgeInsets.all(2),
+      padding: const EdgeInsets.all(3),
       decoration: BoxDecoration(
         color: colorScheme.surfaceContainerHighest.withAlpha(140),
         borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: AppColors.hairlineFor(brightness)),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          _TogglePill(
-            label: cashLabel,
-            selected: isCashSelected,
-            color: AppColors.handCashEmerald,
-            onTap: onSelectCash,
+          Flexible(
+            child: _TogglePill(
+              label: cashLabel,
+              selected: isCashSelected,
+              color: cashColor,
+              onTap: onSelectCash,
+            ),
           ),
           const SizedBox(width: 2),
-          _TogglePill(
-            label: bkashLabel,
-            selected: !isCashSelected,
-            color: AppColors.bkashPink,
-            onTap: onSelectBkash,
+          Flexible(
+            child: _TogglePill(
+              label: bkashLabel,
+              selected: !isCashSelected,
+              color: bkashColor,
+              onTap: onSelectBkash,
+            ),
           ),
         ],
       ),
@@ -276,18 +330,22 @@ class _TogglePill extends StatelessWidget {
         duration: const Duration(milliseconds: 160),
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
         decoration: BoxDecoration(
-          color: selected ? color.withAlpha(36) : Colors.transparent,
+          color: selected ? color.withAlpha(34) : Colors.transparent,
           borderRadius: BorderRadius.circular(18),
           border: Border.all(
-            color: selected ? color.withAlpha(140) : Colors.transparent,
+            color: selected ? color.withAlpha(135) : Colors.transparent,
           ),
         ),
         child: Text(
           label,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
           style: TextStyle(
             fontSize: 11,
             fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
-            color: selected ? color : Theme.of(context).colorScheme.onSurfaceVariant,
+            color: selected
+                ? color
+                : Theme.of(context).colorScheme.onSurfaceVariant,
           ),
         ),
       ),

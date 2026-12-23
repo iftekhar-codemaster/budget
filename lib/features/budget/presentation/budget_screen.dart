@@ -39,6 +39,8 @@ class BudgetScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
+    final hairline = theme.colorScheme.outlineVariant.withAlpha(isDark ? 48 : 105);
     final status = ref.watch(budgetStatusProvider);
     final currentUser = switch (ref.watch(currentUserProvider)) {
       AsyncData(:final value) => value,
@@ -68,79 +70,224 @@ class BudgetScreen extends ConsumerWidget {
           ),
         ],
       ),
-      body: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 8, 16, 96),
-        children: [
-          Card(
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-              child: Row(
+      body: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 920),
+          child: ListView(
+            padding: const EdgeInsets.fromLTRB(16, 10, 16, 104),
+            children: [
+              Card(
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(20),
+                  side: BorderSide(color: hairline),
+                ),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 16,
+                    vertical: 12,
+                  ),
+                  child: Row(
+                    children: [
+                      Container(
+                        width: 40,
+                        height: 40,
+                        decoration: BoxDecoration(
+                          color: AppColors.accentTeal.withAlpha(
+                            isDark ? 34 : 24,
+                          ),
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        child: const Icon(
+                          Icons.date_range_rounded,
+                          size: 20,
+                          color: AppColors.accentTeal,
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Wrap(
+                              spacing: 8,
+                              runSpacing: 4,
+                              crossAxisAlignment: WrapCrossAlignment.center,
+                              children: [
+                                Text(
+                                  'Cycle: ${_formatCycleRange(status.plan.startDate, status.plan.endDate)}',
+                                  style: theme.textTheme.titleSmall?.copyWith(
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                                Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 8,
+                                    vertical: 2,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: AppColors.paboGreen.withAlpha(
+                                      isDark ? 34 : 24,
+                                    ),
+                                    borderRadius: BorderRadius.circular(999),
+                                  ),
+                                  child: Text(
+                                    'Loans excluded',
+                                    style: theme.textTheme.labelSmall?.copyWith(
+                                      color: AppColors.paboGreen,
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              'Resets on Day $cycleStartDay of each month',
+                              style: theme.textTheme.bodySmall?.copyWith(
+                                color: theme.colorScheme.onSurfaceVariant,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      FilledButton.tonalIcon(
+                        onPressed: () => BudgetPlanEditorSheet.show(
+                          context,
+                          plan: status.plan,
+                          cycleStartDay: cycleStartDay,
+                        ),
+                        icon: const Icon(Icons.tune_rounded, size: 18),
+                        label: const Text('Edit'),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              const SizedBox(height: 12),
+              LayoutBuilder(
+                builder: (context, constraints) {
+                  if (constraints.maxWidth >= 740) {
+                    return IntrinsicHeight(
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Expanded(
+                            child: SafeToSpendGauge(status: status),
+                          ),
+                          const SizedBox(width: 14),
+                          Expanded(
+                            child: _CategoryDonutCard(status: status),
+                          ),
+                        ],
+                      ),
+                    );
+                  }
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      SafeToSpendGauge(status: status),
+                      const SizedBox(height: 14),
+                      _CategoryDonutCard(status: status),
+                    ],
+                  );
+                },
+              ),
+              const SizedBox(height: 18),
+              Row(
                 children: [
-                  CircleAvatar(
-                    radius: 18,
-                    backgroundColor: AppColors.accentTeal.withAlpha(28),
-                    child: const Icon(
-                      Icons.date_range_rounded,
-                      size: 18,
-                      color: AppColors.accentTeal,
-                    ),
-                  ),
-                  const SizedBox(width: 12),
                   Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          'Cycle: ${_formatCycleRange(status.plan.startDate, status.plan.endDate)}',
-                          style: theme.textTheme.titleSmall?.copyWith(
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
-                        Text(
-                          'Resets on Day $cycleStartDay of each month',
-                          style: theme.textTheme.bodySmall?.copyWith(
-                            color: theme.colorScheme.onSurfaceVariant,
-                          ),
-                        ),
-                      ],
+                    child: Text(
+                      'Where You Used Money (By Category)',
+                      style: theme.textTheme.titleSmall?.copyWith(
+                        fontWeight: FontWeight.w700,
+                      ),
                     ),
                   ),
-                  FilledButton.tonalIcon(
-                    onPressed: () => BudgetPlanEditorSheet.show(
-                      context,
-                      plan: status.plan,
-                      cycleStartDay: cycleStartDay,
+                  Text(
+                    '${DefaultCategories.all.length} categories',
+                    style: theme.textTheme.labelSmall?.copyWith(
+                      color: theme.colorScheme.onSurfaceVariant,
                     ),
-                    icon: const Icon(Icons.tune_rounded, size: 18),
-                    label: const Text('Edit'),
                   ),
                 ],
               ),
-            ),
-          ),
-          const SizedBox(height: 12),
-          SafeToSpendGauge(status: status),
-          const SizedBox(height: 16),
-          _CategoryDonutCard(status: status),
-          const SizedBox(height: 18),
-          Text(
-            'Where You Used Money (By Category)',
-            style: theme.textTheme.titleSmall?.copyWith(
-              fontWeight: FontWeight.w700,
-            ),
-          ),
-          const SizedBox(height: 8),
-          for (final cat in DefaultCategories.all)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 10),
-              child: _CategoryBreakdownCard(
-                category: cat,
-                spentPaisa: status.categorySpentPaisa[cat.id] ?? 0,
-                subLimitPaisa: status.plan.categoryLimitsPaisa[cat.id],
-                totalSpentThisCyclePaisa: status.spentThisCyclePaisa,
+              const SizedBox(height: 10),
+              LayoutBuilder(
+                builder: (context, constraints) {
+                  const categories = DefaultCategories.all;
+                  if (constraints.maxWidth >= 600) {
+                    final rows = <Widget>[];
+                    for (var i = 0; i < categories.length; i += 2) {
+                      final left = categories[i];
+                      final right = i + 1 < categories.length
+                          ? categories[i + 1]
+                          : null;
+                      rows.add(
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 10),
+                          child: IntrinsicHeight(
+                            child: Row(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                Expanded(
+                                  child: _CategoryBreakdownCard(
+                                    category: left,
+                                    spentPaisa:
+                                        status.categorySpentPaisa[left.id] ?? 0,
+                                    subLimitPaisa:
+                                        status.plan.categoryLimitsPaisa[left.id],
+                                    totalSpentThisCyclePaisa:
+                                        status.spentThisCyclePaisa,
+                                  ),
+                                ),
+                                const SizedBox(width: 10),
+                                Expanded(
+                                  child: right != null
+                                      ? _CategoryBreakdownCard(
+                                          category: right,
+                                          spentPaisa:
+                                              status.categorySpentPaisa[
+                                                  right.id] ??
+                                              0,
+                                          subLimitPaisa:
+                                              status.plan.categoryLimitsPaisa[
+                                                  right.id],
+                                          totalSpentThisCyclePaisa:
+                                              status.spentThisCyclePaisa,
+                                        )
+                                      : const SizedBox.shrink(),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      );
+                    }
+                    return Column(children: rows);
+                  }
+
+                  return Column(
+                    children: [
+                      for (final cat in categories)
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 10),
+                          child: _CategoryBreakdownCard(
+                            category: cat,
+                            spentPaisa: status.categorySpentPaisa[cat.id] ?? 0,
+                            subLimitPaisa:
+                                status.plan.categoryLimitsPaisa[cat.id],
+                            totalSpentThisCyclePaisa:
+                                status.spentThisCyclePaisa,
+                          ),
+                        ),
+                    ],
+                  );
+                },
               ),
-            ),
-        ],
+            ],
+          ),
+        ),
       ),
     );
   }
@@ -154,6 +301,8 @@ class _CategoryDonutCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
+    final hairline = theme.colorScheme.outlineVariant.withAlpha(isDark ? 48 : 105);
     final slices = <_DonutSlice>[];
     final totalSpent = status.spentThisCyclePaisa;
 
@@ -172,6 +321,10 @@ class _CategoryDonutCard extends StatelessWidget {
     slices.sort((a, b) => b.amountPaisa.compareTo(a.amountPaisa));
 
     return Card(
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(20),
+        side: BorderSide(color: hairline),
+      ),
       child: Padding(
         padding: const EdgeInsets.all(16),
         child: Column(
@@ -187,8 +340,8 @@ class _CategoryDonutCard extends StatelessWidget {
             Row(
               children: [
                 SizedBox(
-                  width: 132,
-                  height: 132,
+                  width: 124,
+                  height: 124,
                   child: CustomPaint(
                     painter: _CategoryDonutPainter(
                       slices: slices,
@@ -196,22 +349,31 @@ class _CategoryDonutCard extends StatelessWidget {
                           theme.colorScheme.outlineVariant.withAlpha(80),
                     ),
                     child: Center(
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Text(
-                            Money.format(totalSpent),
-                            style: theme.textTheme.titleMedium?.copyWith(
-                              fontWeight: FontWeight.w800,
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 18),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            FittedBox(
+                              fit: BoxFit.scaleDown,
+                              child: Text(
+                                Money.format(totalSpent),
+                                style: theme.textTheme.titleMedium?.copyWith(
+                                  fontWeight: FontWeight.w800,
+                                  fontFeatures: const [
+                                    FontFeature.tabularFigures(),
+                                  ],
+                                ),
+                              ),
                             ),
-                          ),
-                          Text(
-                            'Cycle Spent',
-                            style: theme.textTheme.labelSmall?.copyWith(
-                              color: theme.colorScheme.onSurfaceVariant,
+                            Text(
+                              'Cycle Spent',
+                              style: theme.textTheme.labelSmall?.copyWith(
+                                color: theme.colorScheme.onSurfaceVariant,
+                              ),
                             ),
-                          ),
-                        ],
+                          ],
+                        ),
                       ),
                     ),
                   ),
@@ -260,6 +422,9 @@ class _CategoryDonutCard extends StatelessWidget {
                                           theme.textTheme.labelSmall?.copyWith(
                                         color:
                                             theme.colorScheme.onSurfaceVariant,
+                                        fontFeatures: const [
+                                          FontFeature.tabularFigures(),
+                                        ],
                                       ),
                                     ),
                                   ],
@@ -278,11 +443,13 @@ class _CategoryDonutCard extends StatelessWidget {
                   height: 10,
                   child: Row(
                     children: [
-                      for (final slice in slices)
+                      for (var i = 0; i < slices.length; i++) ...[
+                        if (i > 0) const SizedBox(width: 2),
                         Expanded(
-                          flex: math.max(1, (slice.share * 1000).round()),
-                          child: Container(color: slice.category.color),
+                          flex: math.max(1, (slices[i].share * 1000).round()),
+                          child: Container(color: slices[i].category.color),
                         ),
+                      ],
                     ],
                   ),
                 ),
@@ -380,10 +547,15 @@ class _CategoryBreakdownCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
+    final hairline = theme.colorScheme.outlineVariant.withAlpha(isDark ? 45 : 100);
     final hasSubLimit = subLimitPaisa != null && subLimitPaisa! > 0;
     final isOverspent = hasSubLimit && spentPaisa > subLimitPaisa!;
     final subLimitRatio = hasSubLimit ? spentPaisa / subLimitPaisa! : 0.0;
     final isNearLimit = hasSubLimit && !isOverspent && subLimitRatio >= 0.85;
+    final sharePct = totalSpentThisCyclePaisa > 0 && spentPaisa > 0
+        ? ((spentPaisa / totalSpentThisCyclePaisa) * 100).round()
+        : null;
 
     final Color barColor;
     if (isOverspent) {
@@ -395,22 +567,28 @@ class _CategoryBreakdownCard extends StatelessWidget {
     }
 
     return Card(
-      shape: isOverspent
-          ? RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(18),
-              side: BorderSide(color: AppColors.deboCoral.withAlpha(180)),
-            )
-          : null,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(18),
+        side: BorderSide(
+          color: isOverspent ? AppColors.deboCoral.withAlpha(180) : hairline,
+        ),
+      ),
       child: Padding(
         padding: const EdgeInsets.all(14),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
             Row(
               children: [
-                CircleAvatar(
-                  backgroundColor: category.color.withAlpha(32),
-                  child: Icon(category.icon, color: category.color),
+                Container(
+                  width: 38,
+                  height: 38,
+                  decoration: BoxDecoration(
+                    color: category.color.withAlpha(isDark ? 34 : 26),
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: Icon(category.icon, color: category.color, size: 20),
                 ),
                 const SizedBox(width: 12),
                 Expanded(
@@ -419,20 +597,28 @@ class _CategoryBreakdownCard extends StatelessWidget {
                     children: [
                       Text(
                         category.label,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
                         style: const TextStyle(fontWeight: FontWeight.w700),
                       ),
                       const SizedBox(height: 2),
                       Text(
                         hasSubLimit
                             ? 'Sub-limit: ${Money.format(subLimitPaisa!)}'
-                            : 'No sub-limit set',
+                            : (sharePct != null
+                                ? '$sharePct% of monthly spend'
+                                : 'No sub-limit set'),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
                         style: theme.textTheme.bodySmall?.copyWith(
                           color: theme.colorScheme.onSurfaceVariant,
+                          fontFeatures: const [FontFeature.tabularFigures()],
                         ),
                       ),
                     ],
                   ),
                 ),
+                const SizedBox(width: 8),
                 Column(
                   crossAxisAlignment: CrossAxisAlignment.end,
                   children: [
@@ -440,6 +626,7 @@ class _CategoryBreakdownCard extends StatelessWidget {
                       Money.format(spentPaisa),
                       style: theme.textTheme.titleMedium?.copyWith(
                         fontWeight: FontWeight.w800,
+                        fontFeatures: const [FontFeature.tabularFigures()],
                         color: isOverspent ? AppColors.deboCoral : null,
                       ),
                     ),
@@ -449,6 +636,7 @@ class _CategoryBreakdownCard extends StatelessWidget {
                         style: theme.textTheme.labelSmall?.copyWith(
                           color: AppColors.deboCoral,
                           fontWeight: FontWeight.w700,
+                          fontFeatures: const [FontFeature.tabularFigures()],
                         ),
                       )
                     else if (isNearLimit)
