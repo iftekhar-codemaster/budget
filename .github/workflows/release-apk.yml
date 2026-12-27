@@ -109,7 +109,8 @@ jobs:
           BUILD_TOOLS="$ANDROID_HOME/build-tools/36.0.0"
           unzip -tq "$APK"
           "$BUILD_TOOLS/zipalign" -c -v 4 "$APK" | tail -n 10
-          "$BUILD_TOOLS/apksigner" verify --verbose --min-sdk-version 24 --print-certs "$APK" | tee apksigner-verify.log
+          "$BUILD_TOOLS/apksigner" verify --verbose --min-sdk-version 24 "$APK"
+          "$BUILD_TOOLS/apksigner" verify --verbose --min-sdk-version 21 --print-certs "$APK" | tee apksigner-verify.log
           grep -q "Verified using v1 scheme (JAR signing): true" apksigner-verify.log
           grep -q "Verified using v2 scheme (APK Signature Scheme v2): true" apksigner-verify.log
           grep -q "Verified using v3 scheme (APK Signature Scheme v3): true" apksigner-verify.log
