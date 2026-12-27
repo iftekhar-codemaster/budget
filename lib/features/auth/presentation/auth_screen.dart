@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../core/theme/app_colors.dart';
+import '../../../core/theme/app_theme.dart';
 import '../../../core/utils/id_generator.dart';
 import '../../../data/providers/repository_providers.dart';
 
@@ -138,17 +139,11 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
     final warningColor = AppColors.warningFor(brightness);
 
     final heroBanner = Container(
-      padding: const EdgeInsets.all(22),
+      padding: const EdgeInsets.all(24),
       decoration: BoxDecoration(
-        gradient: LinearGradient(
-          colors: [
-            AppColors.primarySeed,
-            AppColors.accentTeal.withAlpha(220),
-          ],
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-        ),
-        borderRadius: BorderRadius.circular(22),
+        gradient: AppColors.heroIndigoGradient,
+        borderRadius: BorderRadius.circular(28),
+        boxShadow: AppColors.lightCardShadow,
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -156,10 +151,10 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
           Row(
             children: [
               Container(
-                padding: const EdgeInsets.all(10),
+                padding: const EdgeInsets.all(11),
                 decoration: BoxDecoration(
-                  color: Colors.white.withAlpha(38),
-                  borderRadius: BorderRadius.circular(14),
+                  color: Colors.white.withAlpha(40),
+                  borderRadius: BorderRadius.circular(16),
                 ),
                 child: const Icon(
                   Icons.account_balance_wallet_rounded,
@@ -168,7 +163,7 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
                 ),
               ),
               const SizedBox(width: 12),
-              const Expanded(
+              Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
@@ -176,19 +171,19 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
                       'HisabMate',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
+                      style: AppTheme.textStyle(
                         color: Colors.white,
                         fontSize: 26,
                         fontWeight: FontWeight.w800,
-                        letterSpacing: -0.5,
+                        letterSpacing: -0.6,
                       ),
                     ),
                     Text(
                       'Hostel Ledger • Offline-First',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        color: Colors.white70,
+                      style: AppTheme.textStyle(
+                        color: Colors.white.withAlpha(215),
                         fontSize: 12,
                         fontWeight: FontWeight.w600,
                       ),
@@ -199,12 +194,29 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
             ],
           ),
           const SizedBox(height: 14),
-          const Text(
+          Text(
             'Never lose track of ৳40 tong tea or ৳50 rickshaw loans. Sync 1-on-1 Pabo/Debo, bKash/Nagad wallets, and your monthly hostel budget.',
-            style: TextStyle(
+            style: AppTheme.textStyle(
               color: Colors.white,
               fontSize: 13.5,
+              fontWeight: FontWeight.w500,
               height: 1.45,
+            ),
+          ),
+          const SizedBox(height: 14),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+            decoration: BoxDecoration(
+              color: AppColors.apricot,
+              borderRadius: BorderRadius.circular(999),
+            ),
+            child: Text(
+              '100% Free Spark Sync • Demo Ready',
+              style: AppTheme.textStyle(
+                color: AppColors.obsidian,
+                fontSize: 11.5,
+                fontWeight: FontWeight.w700,
+              ),
             ),
           ),
         ],
@@ -437,8 +449,14 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
             ),
           ),
           style: OutlinedButton.styleFrom(
+            backgroundColor: brightness == Brightness.light
+                ? AppColors.apricotSoft
+                : AppColors.apricot.withAlpha(24),
+            foregroundColor: brightness == Brightness.light
+                ? AppColors.obsidian
+                : AppColors.apricot,
             side: BorderSide(
-              color: warningColor.withAlpha(160),
+              color: AppColors.apricot.withAlpha(180),
             ),
           ),
         ),

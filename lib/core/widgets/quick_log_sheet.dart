@@ -1,0 +1,678 @@
+import 'dart:async';
+
+import 'package:material_ui/material_ui.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../data/providers/repository_providers.dart';
+import '../../domain/models/contact_person.dart';
+import '../../domain/models/wallet.dart';
+import '../constants/default_categories.dart';
+import '../constants/quick_presets.dart';
+import '../theme/app_colors.dart';
+import '../theme/app_theme.dart';
+import '../utils/money.dart';
+import 'app_toast.dart';
+
+enum QuickLogMode { loan, expense, repayment }
+
+/// Canonical 3-Mode Quick-Log Bottom Sheet (`1-on-1 Loan`, `My Expense`,
+/// `Repayment`) styled in R1 tokens with live amount validation, `+20/+40/+50/+100`
+/// bumps, preset chips, coupled wallet selector, 1-tap note chips, and `AppToast`
+/// confirmation (`UNDO` attached to loan/repayment entries).
+class QuickLogSheet extends ConsumerStatefulWidget {
+  const QuickLogSheet({
+    super.key,
+    this.initialMode = QuickLogMode.loan,
+    this.initialContactId,
+    this.initialWalletId,
+  });
+
+  final QuickLogMode initialMode;
+  final String? initialContactId;
+  final String? initialWalletId;
+
+  static Future<void> show(
+    BuildContext context, {
+    QuickLogMode initialMode = QuickLogMode.loan,
+    String? initialContactId,
+    String? initialWalletId,
+  }) {
+    return showModalBottomSheet<void>(
+      context: context,
+      useRootNavigator: true,
+      isScrollControlled: true,
+      useSafeArea: true,
+      showDragHandle: true,
+      builder: (ctx) => QuickLogSheet(
+        initialMode: initialMode,
+        initialContactId: initialContactId,
+        initialWalletId: initialWalletId,
+      ),
+    );
+  }
+
+  @override
+  ConsumerState<QuickLogSheet> createState() => _QuickLogSheetState();
+}
+
+class _QuickLogSheetState extends ConsumerState<QuickLogSheet> {
+  static const List<String> _noteChips = <String>[
+    'Tong tea',
+    'Rickshaw',
+    'Photocopy',
+    'Meal',
+    'Recharge',
+  ];
+  static const List<int> _bumpTakaOptions = <int>[20, 40, 50, 100];
+
+  late QuickLogMode _mode;
+  bool _iLentMoney = true;
+  bool _iPaidBack = true;
+  bool _isSubmitting = false;
+  String? _selectedContactId;
+  late String _selectedWalletId;
+  String _selectedCategoryId = DefaultCategories.all[1].id;
+  final _noteCtrl = TextEditingController();
+  final _customAmountCtrl = TextEditingController(text: '50');
+
+  @override
+  void initState() {
+    super.initState();
+    _mode = widget.initialMode;
+    _selectedContactId = widget.initialContactId;
+    _selectedWalletId = widget.initialWalletId ?? 'wallet_cash';
+  }
+
+  int? get _validAmountPaisa {
+    final parsed = Money.tryParseInputToPaisa(_customAmountCtrl.text);
+    if (parsed == null || parsed <= 0) return null;
+    return parsed;
+  }
+
+  void _bumpAmountBy(int addTaka) {
+    final currentPaisa = _validAmountPaisa ?? 0;
+    final nextPaisa = currentPaisa + Money.fromTaka(addTaka);
+    final wholeTaka = nextPaisa ~/ Money.paisaPerTaka;
+    final rem = nextPaisa % Money.paisaPerTaka;
+    setState(() {
+      _customAmountCtrl.text = rem == 0
+          ? '$wholeTaka'
+          : (nextPaisa / Money.paisaPerTaka).toStringAsFixed(2);
+    });
+  }
+
+  @override
+  void dispose() {
+    _noteCtrl.dispose();
+    _customAmountCtrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final contacts = switch (ref.watch(contactsStreamProvider)) {
+      AsyncData(:final value) => value,
+      _ => const <ContactPerson>[],
+    };
+    final wallets = switch (ref.watch(walletsStreamProvider)) {
+      AsyncData(:final value) => value.where((w) => !w.isArchived).toList(),
+      _ => const <Wallet>[],
+    };
+    if (_selectedContactId == null && contacts.isNotEmpty) {
+      _selectedContactId = contacts.first.id;
+    } else if (_selectedContactId != null &&
+        contacts.isNotEmpty &&
+        !contacts.any((c) => c.id == _selectedContactId)) {
+      _selectedContactId = contacts.first.id;
+    }
+    if (wallets.isNotEmpty &&
+        !wallets.any((w) => w.id == _selectedWalletId)) {
+      _selectedWalletId = wallets.first.id;
+    }
+
+    final validAmountPaisa = _validAmountPaisa;
+    final theme = Theme.of(context);
+    final brightness = theme.brightness;
+    final paboColor = AppColors.paboFor(brightness);
+    final deboColor = AppColors.deboFor(brightness);
+    final warningColor = AppColors.warningFor(brightness);
+    final accentColor = AppColors.accentFor(brightness);
+
+    final (modeCaption, modeColor) = switch (_mode) {
+      QuickLogMode.loan => _iLentMoney
+          ? ('Lending • Pabo', paboColor)
+          : ('Borrowing • Debo', deboColor),
+      QuickLogMode.expense => ('Personal Expense • Budgeted', warningColor),
+      QuickLogMode.repayment => _iPaidBack
+          ? ('Paying Back Debt', deboColor)
+          : ('Receiving Repayment', paboColor),
+    };
+
+    return Padding(
+      padding: EdgeInsets.fromLTRB(
+        16,
+        0,
+        16,
+        MediaQuery.viewInsetsOf(context).bottom + 20,
+      ),
+      child: Center(
+        widthFactor: 1,
+        heightFactor: 1,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 540),
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
+                  children: [
+                    Container(
+                      width: 28,
+                      height: 28,
+                      decoration: BoxDecoration(
+                        color: accentColor.withAlpha(24),
+                        shape: BoxShape.circle,
+                      ),
+                      child: Icon(
+                        Icons.bolt_rounded,
+                        size: 16,
+                        color: accentColor,
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        modeCaption,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: AppTheme.textStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w700,
+                          color: modeColor,
+                        ),
+                      ),
+                    ),
+                    TextButton(
+                      style: TextButton.styleFrom(
+                        visualDensity: VisualDensity.compact,
+                        padding: const EdgeInsets.symmetric(horizontal: 10),
+                      ),
+                      onPressed: _isSubmitting
+                          ? null
+                          : () {
+                              setState(() => _customAmountCtrl.clear());
+                            },
+                      child: const Text('Clear'),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                SegmentedButton<QuickLogMode>(
+                  showSelectedIcon: false,
+                  style: const ButtonStyle(
+                    visualDensity: VisualDensity.compact,
+                    padding: WidgetStatePropertyAll(
+                      EdgeInsets.symmetric(horizontal: 6),
+                    ),
+                  ),
+                  segments: const [
+                    ButtonSegment(
+                      value: QuickLogMode.loan,
+                      label: Text(
+                        '1-on-1 Loan',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                      icon: Icon(Icons.swap_horiz_rounded, size: 17),
+                    ),
+                    ButtonSegment(
+                      value: QuickLogMode.expense,
+                      label: Text(
+                        'My Expense',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                      icon: Icon(Icons.receipt_long_rounded, size: 17),
+                    ),
+                    ButtonSegment(
+                      value: QuickLogMode.repayment,
+                      label: Text(
+                        'Repayment',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                      icon: Icon(Icons.handshake_outlined, size: 17),
+                    ),
+                  ],
+                  selected: {_mode},
+                  onSelectionChanged: _isSubmitting
+                      ? null
+                      : (s) => setState(() => _mode = s.first),
+                ),
+                const SizedBox(height: 12),
+                Container(
+                  padding: const EdgeInsets.all(14),
+                  decoration: BoxDecoration(
+                    color: modeColor.withAlpha(
+                      brightness == Brightness.light ? 16 : 24,
+                    ),
+                    borderRadius: BorderRadius.circular(24),
+                    border: Border.all(
+                      color: modeColor.withAlpha(70),
+                    ),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      TextField(
+                        controller: _customAmountCtrl,
+                        keyboardType: const TextInputType.numberWithOptions(
+                          decimal: true,
+                        ),
+                        style: AppTheme.textStyle(
+                          fontSize: 28,
+                          fontWeight: FontWeight.w800,
+                          color: theme.colorScheme.onSurface,
+                          fontFeatures: AppColors.tabularFigures,
+                        ),
+                        decoration: InputDecoration(
+                          labelText: 'Amount (৳ Tk)',
+                          prefixText: '৳ ',
+                          isDense: true,
+                          fillColor: brightness == Brightness.light
+                              ? AppColors.lightSurface
+                              : AppColors.darkCard,
+                          errorText: validAmountPaisa == null
+                              ? 'Enter an amount greater than ৳0'
+                              : null,
+                        ),
+                        onChanged: (_) => setState(() {}),
+                      ),
+                      const SizedBox(height: 10),
+                      Row(
+                        children: [
+                          for (var i = 0; i < _bumpTakaOptions.length; i++) ...[
+                            if (i > 0) const SizedBox(width: 6),
+                            Expanded(
+                              child: OutlinedButton(
+                                style: OutlinedButton.styleFrom(
+                                  visualDensity: VisualDensity.compact,
+                                  padding: const EdgeInsets.symmetric(
+                                    vertical: 8,
+                                  ),
+                                  backgroundColor: brightness == Brightness.light
+                                      ? AppColors.lightSurface
+                                      : AppColors.darkCard,
+                                  side: BorderSide(
+                                    color: AppColors.hairlineFor(brightness),
+                                  ),
+                                  shape: const StadiumBorder(),
+                                ),
+                                onPressed: _isSubmitting
+                                    ? null
+                                    : () => _bumpAmountBy(_bumpTakaOptions[i]),
+                                child: Text(
+                                  '+${_bumpTakaOptions[i]}',
+                                  style: AppTheme.textStyle(
+                                    fontWeight: FontWeight.w700,
+                                    fontSize: 12.5,
+                                    color: theme.colorScheme.onSurface,
+                                    fontFeatures: AppColors.tabularFigures,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 10),
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
+                  children: [
+                    for (final preset in QuickPresets.microAmountsPaisa)
+                      ChoiceChip(
+                        visualDensity: VisualDensity.compact,
+                        label: Text(
+                          Money.format(preset),
+                          style: const TextStyle(
+                            fontFeatures: AppColors.tabularFigures,
+                          ),
+                        ),
+                        selected: validAmountPaisa == preset,
+                        onSelected: _isSubmitting
+                            ? null
+                            : (_) {
+                                setState(() {
+                                  _customAmountCtrl.text =
+                                      (preset ~/ Money.paisaPerTaka).toString();
+                                });
+                              },
+                      ),
+                  ],
+                ),
+                const SizedBox(height: 10),
+                if (_mode == QuickLogMode.loan) ...[
+                  SegmentedButton<bool>(
+                    showSelectedIcon: false,
+                    segments: const [
+                      ButtonSegment(
+                        value: true,
+                        label: Text(
+                          'I Lent (Pabo)',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                      ButtonSegment(
+                        value: false,
+                        label: Text(
+                          'I Borrowed (Debo)',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                    ],
+                    selected: {_iLentMoney},
+                    onSelectionChanged: _isSubmitting
+                        ? null
+                        : (s) => setState(() => _iLentMoney = s.first),
+                  ),
+                  const SizedBox(height: 10),
+                  _buildContactDropdown(contacts),
+                ] else if (_mode == QuickLogMode.repayment) ...[
+                  SegmentedButton<bool>(
+                    showSelectedIcon: false,
+                    segments: const [
+                      ButtonSegment(
+                        value: true,
+                        label: Text(
+                          'I Paid Back',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                      ButtonSegment(
+                        value: false,
+                        label: Text(
+                          'Friend Paid Me',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                    ],
+                    selected: {_iPaidBack},
+                    onSelectionChanged: _isSubmitting
+                        ? null
+                        : (s) => setState(() => _iPaidBack = s.first),
+                  ),
+                  const SizedBox(height: 10),
+                  _buildContactDropdown(contacts),
+                ] else ...[
+                  DropdownButtonFormField<String>(
+                    isExpanded: true,
+                    initialValue: _selectedCategoryId,
+                    decoration: const InputDecoration(
+                      labelText: 'Category',
+                      isDense: true,
+                    ),
+                    items: [
+                      for (final cat in DefaultCategories.all)
+                        DropdownMenuItem(
+                          value: cat.id,
+                          child: Row(
+                            children: [
+                              Icon(cat.icon, size: 17, color: cat.color),
+                              const SizedBox(width: 8),
+                              Expanded(
+                                child: Text(
+                                  cat.label,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                    ],
+                    onChanged: _isSubmitting
+                        ? null
+                        : (v) {
+                            if (v != null) {
+                              setState(() => _selectedCategoryId = v);
+                            }
+                          },
+                  ),
+                ],
+                const SizedBox(height: 10),
+                DropdownButtonFormField<String>(
+                  isExpanded: true,
+                  initialValue: wallets.isEmpty ? null : _selectedWalletId,
+                  decoration: const InputDecoration(
+                    labelText: 'Wallet',
+                    isDense: true,
+                  ),
+                  items: [
+                    for (final w in wallets)
+                      DropdownMenuItem(
+                        value: w.id,
+                        child: Row(
+                          children: [
+                            Icon(w.type.icon, size: 17, color: w.color),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Text(
+                                '${w.name} (${Money.format(w.balancePaisa)})',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  fontFeatures: AppColors.tabularFigures,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                  ],
+                  onChanged: _isSubmitting
+                      ? null
+                      : (v) {
+                          if (v != null) setState(() => _selectedWalletId = v);
+                        },
+                ),
+                const SizedBox(height: 10),
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
+                  children: [
+                    for (final notePreset in _noteChips)
+                      ActionChip(
+                        visualDensity: VisualDensity.compact,
+                        label: Text(notePreset),
+                        onPressed: _isSubmitting
+                            ? null
+                            : () {
+                                setState(() {
+                                  _noteCtrl.text = notePreset;
+                                });
+                              },
+                      ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                TextField(
+                  controller: _noteCtrl,
+                  decoration: const InputDecoration(
+                    labelText: 'Short Note (e.g., Tong tea, Rickshaw)',
+                    isDense: true,
+                  ),
+                ),
+                const SizedBox(height: 14),
+                FilledButton.icon(
+                  style: FilledButton.styleFrom(
+                    backgroundColor: brightness == Brightness.light
+                        ? AppColors.obsidian
+                        : AppColors.indigoStart,
+                    foregroundColor: Colors.white,
+                    shape: const StadiumBorder(),
+                  ),
+                  onPressed: (validAmountPaisa == null || _isSubmitting)
+                      ? null
+                      : () => _submit(context),
+                  icon: _isSubmitting
+                      ? const SizedBox(
+                          width: 18,
+                          height: 18,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            color: Colors.white,
+                          ),
+                        )
+                      : const Icon(Icons.check_circle_outline_rounded),
+                  label: Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 12),
+                    child: Text(
+                      validAmountPaisa == null
+                          ? 'Enter valid amount'
+                          : 'Save ${Money.format(validAmountPaisa)}',
+                      style: AppTheme.textStyle(
+                        fontWeight: FontWeight.w700,
+                        color: Colors.white,
+                        fontFeatures: AppColors.tabularFigures,
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildContactDropdown(List<ContactPerson> contacts) {
+    return DropdownButtonFormField<String>(
+      isExpanded: true,
+      initialValue: _selectedContactId,
+      decoration: const InputDecoration(
+        labelText: 'Hostel Friend / Contact',
+        isDense: true,
+      ),
+      items: [
+        for (final c in contacts)
+          DropdownMenuItem(
+            value: c.id,
+            child: Text(
+              c.isSyncedAppUser
+                  ? '${c.displayName} (Synced)'
+                  : '${c.displayName} (Offline)',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+          ),
+      ],
+      onChanged: _isSubmitting
+          ? null
+          : (v) => setState(() => _selectedContactId = v),
+    );
+  }
+
+  Future<void> _submit(BuildContext context) async {
+    final amountPaisa = _validAmountPaisa;
+    if (amountPaisa == null || amountPaisa <= 0 || _isSubmitting) return;
+
+    setState(() => _isSubmitting = true);
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    final uid = ref.read(activeUidProvider);
+    final loanRepo = ref.read(loanRepositoryProvider);
+    final walletRepo = ref.read(walletRepositoryProvider);
+    final note = _noteCtrl.text.trim();
+
+    try {
+      if (_mode == QuickLogMode.loan || _mode == QuickLogMode.repayment) {
+        final contacts = switch (ref.read(contactsStreamProvider)) {
+          AsyncData(:final value) => value,
+          _ => const <ContactPerson>[],
+        };
+        final target =
+            contacts.where((c) => c.id == _selectedContactId).firstOrNull;
+        if (target == null) return;
+
+        final entry = _mode == QuickLogMode.loan
+            ? await loanRepo.recordLoan(
+                currentUid: uid,
+                contact: target,
+                currentUserIsLender: _iLentMoney,
+                amountPaisa: amountPaisa,
+                walletId: _selectedWalletId,
+                note: note,
+              )
+            : await loanRepo.recordRepayment(
+                currentUid: uid,
+                contact: target,
+                currentUserPaidBack: _iPaidBack,
+                amountPaisa: amountPaisa,
+                walletId: _selectedWalletId,
+                note: note,
+              );
+
+        final toastText = _mode == QuickLogMode.loan
+            ? (_iLentMoney
+                ? 'Lent ${Money.format(amountPaisa)} to ${target.displayName}'
+                : 'Borrowed ${Money.format(amountPaisa)} from ${target.displayName}')
+            : (_iPaidBack
+                ? 'Paid ${Money.format(amountPaisa)} back to ${target.displayName}'
+                : 'Received ${Money.format(amountPaisa)} from ${target.displayName}');
+
+        if (messenger != null) {
+          AppToast.showWithMessenger(
+            messenger,
+            message: toastText,
+            undoLabel: 'UNDO',
+            onUndo: () {
+              unawaited(
+                loanRepo.softDeleteEntry(currentUid: uid, entry: entry),
+              );
+            },
+          );
+        }
+      } else {
+        await walletRepo.logExpense(
+          uid: uid,
+          walletId: _selectedWalletId,
+          amountPaisa: amountPaisa,
+          categoryId: _selectedCategoryId,
+          note: note,
+        );
+
+        if (messenger != null) {
+          AppToast.showWithMessenger(
+            messenger,
+            message: 'Logged ${Money.format(amountPaisa)} personal expense',
+          );
+        }
+      }
+
+      if (context.mounted && Navigator.of(context).canPop()) {
+        Navigator.of(context).pop();
+      }
+    } catch (e) {
+      if (messenger != null) {
+        AppToast.showWithMessenger(
+          messenger,
+          message: 'Could not save entry: $e',
+          isError: true,
+        );
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _isSubmitting = false);
+      }
+    }
+  }
+}

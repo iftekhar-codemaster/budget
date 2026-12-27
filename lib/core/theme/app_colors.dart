@@ -1,72 +1,112 @@
 import 'package:material_ui/material_ui.dart';
 
-/// Semantic color tokens for HisabMate — Material You Botanical Fintech
-/// (inspired by Budget Manager Pro: warm sage-cream light canvas + rich emerald
-/// hero & harmonized forest-charcoal dark mode).
+/// Semantic color tokens for HisabMate — R1 Interactive Mobile UI Prototype
+/// (`#F6F7FA` crisp alabaster canvas, `#FFFFFF` 24px/28px cards, `#141519`
+/// obsidian pills & dark analytics hero, `#7B72F7`–`#9087FF` indigo hero
+/// gradient, `#F7C578` apricot highlights, `#16A34A`/`#22C55E` mint positive,
+/// `#EF4444` coral negative).
 class AppColors {
   const AppColors._();
 
-  // Brand Core (Banani Material You Botanical Palette)
-  static const Color primarySeed = Color(0xFF166A4A); // Botanical Emerald
-  static const Color accentTeal = Color(0xFF4CC393); // Calm Mint-Emerald (Dark)
+  // Brand & Hero Gradient Tokens (R1)
+  static const Color indigoStart = Color(0xFF7B72F7);
+  static const Color indigoEnd = Color(0xFF9087FF);
+  static const Color primarySeed = indigoStart;
+  static const Color accentTeal = Color(0xFF22C55E);
 
-  // Material You Container Tones (Light)
-  static const Color primaryContainerLight = Color(0xFFC9EAD7);
-  static const Color onPrimaryContainerLight = Color(0xFF0E4D34);
-  static const Color secondaryLight = Color(0xFF8A6410);
-  static const Color secondaryContainerLight = Color(0xFFFBE9B7);
-  static const Color onSecondaryContainerLight = Color(0xFF6F5208);
-  static const Color tertiaryLight = Color(0xFF3D5A87);
-  static const Color tertiaryContainerLight = Color(0xFFD7E5FB);
-  static const Color onTertiaryContainerLight = Color(0xFF2C4568);
+  // Obsidian & Apricot Highlights (R1)
+  static const Color obsidian = Color(0xFF141519);
+  static const Color obsidianElevated = Color(0xFF1F2128);
+  static const Color apricot = Color(0xFFF7C578);
+  static const Color apricotSoft = Color(0xFFFFF4DF);
+  static const Color apricotInk = Color(0xFF7C4A03);
 
-  // Material You Container Tones (Dark)
-  static const Color primaryContainerDark = Color(0xFF1A3A2D);
-  static const Color onPrimaryContainerDark = Color(0xFFB5E6CE);
-  static const Color secondaryContainerDark = Color(0xFF3A3018);
-  static const Color onSecondaryContainerDark = Color(0xFFF3D486);
-  static const Color tertiaryContainerDark = Color(0xFF1E2D42);
-  static const Color onTertiaryContainerDark = Color(0xFFBBD3F7);
+  // Mint Positive & Coral Negative (R1)
+  static const Color mintPositive = Color(0xFF16A34A);
+  static const Color mintSoft = Color(0xFFDCFCE7);
+  static const Color coralNegative = Color(0xFFEF4444);
+  static const Color coralSoft = Color(0xFFFEE2E2);
 
-  // Bangladeshi Wallet Brand Identities
+  // Material You / R1 Container Tones (Light)
+  static const Color primaryContainerLight = Color(0xFFECEAFF);
+  static const Color onPrimaryContainerLight = Color(0xFF3E35B8);
+  static const Color secondaryLight = apricotInk;
+  static const Color secondaryContainerLight = apricotSoft;
+  static const Color onSecondaryContainerLight = apricotInk;
+  static const Color tertiaryLight = Color(0xFF4F46E5);
+  static const Color tertiaryContainerLight = Color(0xFFE0E7FF);
+  static const Color onTertiaryContainerLight = Color(0xFF312E81);
+
+  // Material You / R1 Container Tones (Dark)
+  static const Color primaryContainerDark = Color(0xFF272448);
+  static const Color onPrimaryContainerDark = Color(0xFFC9C4FF);
+  static const Color secondaryContainerDark = Color(0xFF3A2E19);
+  static const Color onSecondaryContainerDark = apricot;
+  static const Color tertiaryContainerDark = Color(0xFF1F253D);
+  static const Color onTertiaryContainerDark = Color(0xFFC7D2FE);
+
+  // Bangladeshi Wallet Brand Identities (Compile-time const for WalletType)
   static const Color bkashPink = Color(0xFFE2136E);
   static const Color nagadOrange = Color(0xFFF7941D);
-  static const Color handCashEmerald = Color(0xFF166A4A);
-  static const Color customWalletIndigo = Color(0xFF3D5A87);
+  static const Color handCashEmerald = Color(0xFF16A34A);
+  static const Color customWalletIndigo = Color(0xFF7B72F7);
 
-  // Debt Ledger Semantics
+  // Debt Ledger Semantics (Compile-time const)
   /// Pabo (To Receive / Friend owes me)
-  static const Color paboGreen = Color(0xFF4CC393);
+  static const Color paboGreen = Color(0xFF22C55E);
 
   /// Debo (To Pay / I owe friend)
-  static const Color deboCoral = Color(0xFFF43F5E);
+  static const Color deboCoral = Color(0xFFEF4444);
 
   /// Warning / Pending Wallet Allocation / Near Budget Cap
-  static const Color warningAmber = Color(0xFFE0A72D);
+  static const Color warningAmber = apricot;
 
-  // Dark Mode Surfaces (Calm Forest-Charcoal)
-  static const Color darkBackground = Color(0xFF101411);
-  static const Color darkSurface = Color(0xFF161C18);
-  static const Color darkCard = Color(0xFF1C231E);
-  static const Color darkSurfaceContainer = Color(0xFF222B25);
-  static const Color darkSurfaceContainerHigh = Color(0xFF2A352E);
-  static const Color darkHairlineBorder = Color(0xFF2C3630);
+  // Dark Mode Surfaces
+  static const Color darkBackground = Color(0xFF0D0E12);
+  static const Color darkSurface = Color(0xFF141519);
+  static const Color darkCard = Color(0xFF1C1E26);
+  static const Color darkSurfaceContainer = Color(0xFF232631);
+  static const Color darkSurfaceContainerHigh = Color(0xFF2B2E3B);
+  static const Color darkHairlineBorder = Color(0xFF2A2D38);
 
-  // Light Mode Surfaces (Warm Sage-Alabaster Material You)
-  static const Color lightBackground = Color(0xFFEEF1E8); // --color-input
-  static const Color lightCanvas = Color(0xFFF6F7F2); // --color-background
-  static const Color lightSurface = Color(0xFFFFFFFF); // --color-surface
-  static const Color lightSurfaceContainer = Color(0xFFEDF0E8);
-  static const Color lightSurfaceContainerHigh = Color(0xFFE4E9DC);
-  static const Color lightInkPrimary = Color(0xFF1A1D1A); // --color-foreground
-  static const Color lightInkSecondary = Color(0xFF5C655C);
-  static const Color lightMutedForeground = Color(0xFF7A8178);
-  static const Color lightHairlineBorder = Color(0xFFE3E7DB); // --color-border
+  // Light Mode Surfaces
+  static const Color lightBackground = Color(0xFFEEF0F6);
+  static const Color lightCanvas = Color(0xFFF6F7FA);
+  static const Color lightSurface = Color(0xFFFFFFFF);
+  static const Color lightSurfaceContainer = Color(0xFFEEF0F6);
+  static const Color lightSurfaceContainerHigh = Color(0xFFE4E7F0);
+  static const Color lightInkPrimary = obsidian;
+  static const Color lightInkSecondary = Color(0xFF64748B);
+  static const Color lightMutedForeground = Color(0xFF94A3B8);
+  static const Color lightHairlineBorder = Color(0xFFE6E8EF);
 
   // High-contrast Light Mode Semantic Text Tokens
-  static const Color lightPaboText = Color(0xFF166A4A);
-  static const Color lightDeboText = Color(0xFFBE123C);
-  static const Color lightWarningText = Color(0xFF8A6410);
+  static const Color lightPaboText = mintPositive;
+  static const Color lightDeboText = coralNegative;
+  static const Color lightWarningText = apricotInk;
+
+  // R1 Hero Gradient & Subtle Elevation Shadows
+  static const LinearGradient heroIndigoGradient = LinearGradient(
+    colors: <Color>[indigoStart, indigoEnd],
+    begin: Alignment.topLeft,
+    end: Alignment.bottomRight,
+  );
+
+  static const List<BoxShadow> lightCardShadow = <BoxShadow>[
+    BoxShadow(
+      color: Color(0x0A141519),
+      blurRadius: 16,
+      offset: Offset(0, 4),
+    ),
+  ];
+
+  static const List<BoxShadow> floatingPillShadow = <BoxShadow>[
+    BoxShadow(
+      color: Color(0x26000000),
+      blurRadius: 20,
+      offset: Offset(0, 8),
+    ),
+  ];
 
   /// Tabular figure feature for aligned BDT (৳) currency numerals.
   static const List<FontFeature> tabularFigures = <FontFeature>[
@@ -83,7 +123,7 @@ class AppColors {
       brightness == Brightness.light ? lightWarningText : warningAmber;
 
   static Color accentFor(Brightness brightness) =>
-      brightness == Brightness.light ? primarySeed : accentTeal;
+      brightness == Brightness.light ? indigoStart : indigoEnd;
 
   static Color hairlineFor(Brightness brightness) =>
       brightness == Brightness.light ? lightHairlineBorder : darkHairlineBorder;

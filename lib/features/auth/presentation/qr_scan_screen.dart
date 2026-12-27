@@ -9,6 +9,7 @@ import 'package:go_router/go_router.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
 
 import '../../../core/theme/app_colors.dart';
+import '../../../core/widgets/app_toast.dart';
 import '../../../data/mock/hostel_seed_data.dart';
 import '../../../data/providers/repository_providers.dart';
 
@@ -205,12 +206,10 @@ class _QrScanScreenState extends ConsumerState<QrScanScreen> {
 
       _hasLinked = true;
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            'Linked ${targetUser.displayName} (${targetUser.shortCode})!',
-          ),
-        ),
+      AppToast.show(
+        context,
+        message: 'Linked ${targetUser.displayName} (${targetUser.shortCode})!',
+        clearFloatingNav: false,
       );
       if (context.canPop()) {
         context.pop();
@@ -300,7 +299,7 @@ class _QrScanScreenState extends ConsumerState<QrScanScreen> {
                                         height: 180,
                                         decoration: BoxDecoration(
                                           borderRadius:
-                                              BorderRadius.circular(20),
+                                              BorderRadius.circular(24),
                                           border: Border.all(
                                             color: accentColor,
                                             width: 2.5,
@@ -387,7 +386,7 @@ class _QrScanScreenState extends ConsumerState<QrScanScreen> {
                             padding: const EdgeInsets.all(12),
                             decoration: BoxDecoration(
                               color: statusColor.withAlpha(24),
-                              borderRadius: BorderRadius.circular(12),
+                              borderRadius: BorderRadius.circular(16),
                               border: Border.all(
                                 color: statusColor.withAlpha(80),
                               ),

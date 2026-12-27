@@ -8,7 +8,9 @@ import 'package:qr_flutter/qr_flutter.dart';
 
 import '../../../core/notifications/reminder_service.dart';
 import '../../../core/theme/app_colors.dart';
+import '../../../core/theme/app_theme.dart';
 import '../../../core/utils/id_generator.dart';
+import '../../../core/widgets/app_toast.dart';
 import '../../../data/mock/hostel_seed_data.dart';
 import '../../../data/providers/repository_providers.dart';
 import '../../../domain/models/app_user.dart';
@@ -57,8 +59,10 @@ class ProfileSettingsScreen extends ConsumerWidget {
 
     if (context.mounted) {
       final label = _formatTimeOfDay(context, picked.hour, picked.minute);
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Nightly reminder set for $label')),
+      AppToast.show(
+        context,
+        message: 'Nightly reminder set for $label',
+        clearFloatingNav: false,
       );
     }
   }
@@ -146,19 +150,21 @@ class ProfileSettingsScreen extends ConsumerWidget {
                         const SizedBox(height: 6),
                         Container(
                           padding: const EdgeInsets.symmetric(
-                            horizontal: 10,
-                            vertical: 4,
+                            horizontal: 12,
+                            vertical: 5,
                           ),
                           decoration: BoxDecoration(
-                            color: accentColor.withAlpha(22),
-                            borderRadius: BorderRadius.circular(20),
+                            color: brightness == Brightness.light
+                                ? AppColors.primaryContainerLight
+                                : AppColors.primaryContainerDark,
+                            borderRadius: BorderRadius.circular(999),
                             border: Border.all(
-                              color: accentColor.withAlpha(65),
+                              color: accentColor.withAlpha(75),
                             ),
                           ),
                           child: Text(
                             'Hostel Connect Code: ${user.shortCode}',
-                            style: TextStyle(
+                            style: AppTheme.textStyle(
                               fontSize: 12.5,
                               fontWeight: FontWeight.w700,
                               fontFeatures: AppColors.tabularFigures,
@@ -171,7 +177,7 @@ class ProfileSettingsScreen extends ConsumerWidget {
                           padding: const EdgeInsets.all(14),
                           decoration: BoxDecoration(
                             color: Colors.white,
-                            borderRadius: BorderRadius.circular(18),
+                            borderRadius: BorderRadius.circular(24),
                             border: Border.all(
                               color: AppColors.lightHairlineBorder,
                             ),
@@ -192,12 +198,11 @@ class ProfileSettingsScreen extends ConsumerWidget {
                                 Clipboard.setData(
                                   ClipboardData(text: user.shortCode),
                                 );
-                                ScaffoldMessenger.of(context).showSnackBar(
-                                  SnackBar(
-                                    content: Text(
+                                AppToast.show(
+                                  context,
+                                  message:
                                       'Copied Hostel Code ${user.shortCode}',
-                                    ),
-                                  ),
+                                  clearFloatingNav: false,
                                 );
                               },
                               icon: const Icon(Icons.copy_rounded, size: 18),
@@ -455,18 +460,26 @@ class _EditProfileSheetState extends ConsumerState<_EditProfileSheet> {
         nightlyReminderMinute: widget.user.nightlyReminderMinute,
       );
 
+      final messenger = ScaffoldMessenger.maybeOf(context);
       await ref.read(authRepositoryProvider).updateProfile(updated);
 
+      if (messenger != null) {
+        AppToast.showWithMessenger(
+          messenger,
+          message: 'Profile & payment numbers updated',
+          clearFloatingNav: false,
+        );
+      }
       if (mounted) {
         Navigator.of(context).pop();
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Profile & payment numbers updated')),
-        );
       }
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Could not update profile: $e')),
+        AppToast.show(
+          context,
+          message: 'Could not update profile: $e',
+          isError: true,
+          clearFloatingNav: false,
         );
       }
     } finally {

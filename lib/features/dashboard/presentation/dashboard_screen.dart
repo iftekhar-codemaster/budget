@@ -6,7 +6,9 @@ import 'package:go_router/go_router.dart';
 
 import '../../../core/constants/default_categories.dart';
 import '../../../core/theme/app_colors.dart';
+import '../../../core/theme/app_theme.dart';
 import '../../../core/utils/money.dart';
+import '../../../core/widgets/counterparty_resolution_card.dart';
 import '../../../data/providers/repository_providers.dart';
 import '../../../domain/enums/ledger_enums.dart';
 import '../../../domain/models/contact_person.dart';
@@ -16,9 +18,14 @@ import '../../../domain/models/wallet_transaction.dart';
 import 'widgets/net_worth_hero_card.dart';
 import 'widgets/two_tap_roommate_bar.dart';
 
-/// Home Overview — Calm Material You Botanical Fintech layout (Budget Manager
-/// Pro aesthetic): Emerald balance hero, 4 quick actions, 2-Tap Instant Lend,
-/// grouped Roommate Balances, Recent Activity list, and 7-day spending bars.
+/// Home Overview (R2):
+/// - Stacked wallet balance deck (`NetWorthHeroCard`: apricot peek + indigo hero
+///   + bottom-right notched `Quick Log` obsidian pill)
+/// - Apricot `CounterpartyResolutionCard` when synced entries are pending
+/// - 4-column `#FFFFFF` `24px` quick action bar
+/// - 2-Tap Instant Lend (`TwoTapRoommateBar`)
+/// - Active Roommate Balances & Recent Hostel Activity (`#FFFFFF` `24px`)
+/// - 7-day personal spending capsule bar card
 class DashboardScreen extends ConsumerWidget {
   const DashboardScreen({super.key});
 
@@ -33,15 +40,12 @@ class DashboardScreen extends ConsumerWidget {
     };
     final theme = Theme.of(context);
     final brightness = theme.brightness;
+    final isDark = brightness == Brightness.dark;
     final paboColor = AppColors.paboFor(brightness);
     final deboColor = AppColors.deboFor(brightness);
-    final accentColor = AppColors.accentFor(brightness);
     final hairline = AppColors.hairlineFor(brightness);
+    final cardSurface = isDark ? AppColors.darkCard : AppColors.lightSurface;
     final surfaceContainer = AppColors.surfaceContainerFor(brightness);
-    final primaryContainer = AppColors.primaryContainerFor(brightness);
-    final onPrimaryContainer = AppColors.onPrimaryContainerFor(brightness);
-    final secondaryContainer = AppColors.secondaryContainerFor(brightness);
-    final onSecondaryContainer = AppColors.onSecondaryContainerFor(brightness);
 
     final contacts = switch (ref.watch(contactsStreamProvider)) {
       AsyncData(:final value) => value,
@@ -69,6 +73,7 @@ class DashboardScreen extends ConsumerWidget {
       brightness: brightness,
     );
     final topSummaries = debtSummary.contactSummaries.take(5).toList();
+    final pendingEntries = debtSummary.pendingResolutionEntries;
     final userInitials = _initialsFor(currentUser?.displayName ?? 'HM');
 
     return Scaffold(
@@ -81,16 +86,16 @@ class DashboardScreen extends ConsumerWidget {
               width: 36,
               height: 36,
               decoration: BoxDecoration(
-                color: primaryContainer,
+                color: isDark ? AppColors.indigoStart : AppColors.obsidian,
                 shape: BoxShape.circle,
               ),
               alignment: Alignment.center,
               child: Text(
                 userInitials,
-                style: TextStyle(
+                style: AppTheme.textStyle(
                   fontSize: 13,
                   fontWeight: FontWeight.w800,
-                  color: onPrimaryContainer,
+                  color: Colors.white,
                 ),
               ),
             ),
@@ -105,17 +110,20 @@ class DashboardScreen extends ConsumerWidget {
             if (env.isDemoMode) ...[
               const SizedBox(width: 8),
               Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
                 decoration: BoxDecoration(
-                  color: secondaryContainer,
+                  color: AppColors.apricotSoft,
                   borderRadius: BorderRadius.circular(999),
+                  border: Border.all(
+                    color: AppColors.apricot.withAlpha(140),
+                  ),
                 ),
                 child: Text(
                   'DEMO',
-                  style: TextStyle(
+                  style: AppTheme.textStyle(
                     fontSize: 10.5,
-                    fontWeight: FontWeight.w700,
-                    color: onSecondaryContainer,
+                    fontWeight: FontWeight.w800,
+                    color: AppColors.apricotInk,
                   ),
                 ),
               ),
@@ -158,8 +166,14 @@ class DashboardScreen extends ConsumerWidget {
                 onAction: () => context.go('/lending'),
               ),
               const SizedBox(height: 10),
-              Card(
+              Container(
                 clipBehavior: Clip.antiAlias,
+                decoration: BoxDecoration(
+                  color: cardSurface,
+                  borderRadius: BorderRadius.circular(24),
+                  border: Border.all(color: hairline, width: 1),
+                  boxShadow: isDark ? null : AppColors.lightCardShadow,
+                ),
                 child: Column(
                   children: [
                     for (var i = 0; i < topSummaries.length; i++) ...[
@@ -177,13 +191,19 @@ class DashboardScreen extends ConsumerWidget {
                           final avatarBg = item.isSettled
                               ? surfaceContainer
                               : (item.isPabo
-                                  ? primaryContainer
-                                  : secondaryContainer);
+                                  ? (isDark
+                                      ? AppColors.paboGreen.withAlpha(38)
+                                      : AppColors.mintSoft)
+                                  : (isDark
+                                      ? AppColors.coralNegative.withAlpha(38)
+                                      : AppColors.coralSoft));
                           final avatarFg = item.isSettled
                               ? theme.colorScheme.onSurfaceVariant
-                              : (item.isPabo
-                                  ? onPrimaryContainer
-                                  : onSecondaryContainer);
+                              : (item.isPabo ? paboColor : deboColor);
+                          final statusDot = item.contact.isSyncedAppUser
+                              ? AppColors.paboGreen
+                              : AppColors.apricot;
+
                           return InkWell(
                             onTap: () => context.push(
                               '/lending/contact/${item.contact.id}',
@@ -195,22 +215,43 @@ class DashboardScreen extends ConsumerWidget {
                               ),
                               child: Row(
                                 children: [
-                                  Container(
-                                    width: 42,
-                                    height: 42,
-                                    decoration: BoxDecoration(
-                                      color: avatarBg,
-                                      shape: BoxShape.circle,
-                                    ),
-                                    alignment: Alignment.center,
-                                    child: Text(
-                                      item.contact.initials,
-                                      style: TextStyle(
-                                        fontSize: 13,
-                                        fontWeight: FontWeight.w700,
-                                        color: avatarFg,
+                                  Stack(
+                                    clipBehavior: Clip.none,
+                                    children: [
+                                      Container(
+                                        width: 42,
+                                        height: 42,
+                                        decoration: BoxDecoration(
+                                          color: avatarBg,
+                                          shape: BoxShape.circle,
+                                        ),
+                                        alignment: Alignment.center,
+                                        child: Text(
+                                          item.contact.initials,
+                                          style: AppTheme.textStyle(
+                                            fontSize: 13,
+                                            fontWeight: FontWeight.w800,
+                                            color: avatarFg,
+                                          ),
+                                        ),
                                       ),
-                                    ),
+                                      Positioned(
+                                        right: -1,
+                                        bottom: -1,
+                                        child: Container(
+                                          width: 11,
+                                          height: 11,
+                                          decoration: BoxDecoration(
+                                            color: statusDot,
+                                            shape: BoxShape.circle,
+                                            border: Border.all(
+                                              color: cardSurface,
+                                              width: 2,
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                    ],
                                   ),
                                   const SizedBox(width: 12),
                                   Expanded(
@@ -222,9 +263,10 @@ class DashboardScreen extends ConsumerWidget {
                                           item.contact.displayName,
                                           maxLines: 1,
                                           overflow: TextOverflow.ellipsis,
-                                          style: const TextStyle(
+                                          style: AppTheme.textStyle(
                                             fontSize: 14,
-                                            fontWeight: FontWeight.w600,
+                                            fontWeight: FontWeight.w700,
+                                            color: theme.colorScheme.onSurface,
                                           ),
                                         ),
                                         const SizedBox(height: 2),
@@ -234,11 +276,12 @@ class DashboardScreen extends ConsumerWidget {
                                               : 'Offline Contact · ${item.activeEntryCount} entries',
                                           maxLines: 1,
                                           overflow: TextOverflow.ellipsis,
-                                          style: theme.textTheme.bodySmall
-                                              ?.copyWith(
-                                                color: theme.colorScheme
-                                                    .onSurfaceVariant,
-                                              ),
+                                          style: AppTheme.textStyle(
+                                            fontSize: 12,
+                                            fontWeight: FontWeight.w500,
+                                            color: theme
+                                                .colorScheme.onSurfaceVariant,
+                                          ),
                                         ),
                                       ],
                                     ),
@@ -246,26 +289,47 @@ class DashboardScreen extends ConsumerWidget {
                                   const SizedBox(width: 10),
                                   ConstrainedBox(
                                     constraints: const BoxConstraints(
-                                      maxWidth: 112,
+                                      maxWidth: 118,
                                     ),
                                     child: FittedBox(
                                       fit: BoxFit.scaleDown,
                                       alignment: Alignment.centerRight,
-                                      child: Text(
-                                        item.isSettled
-                                            ? 'Settled'
-                                            : '${item.isPabo ? "Pabo " : "Debo "}${Money.format(item.absBalancePaisa)}',
-                                        style: TextStyle(
-                                          fontSize: 13.5,
-                                          fontWeight: FontWeight.w700,
-                                          fontFeatures:
-                                              AppColors.tabularFigures,
+                                      child: Container(
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 10,
+                                          vertical: 5,
+                                        ),
+                                        decoration: BoxDecoration(
                                           color: item.isSettled
-                                              ? theme.colorScheme
-                                                  .onSurfaceVariant
+                                              ? surfaceContainer
                                               : (item.isPabo
-                                                  ? paboColor
-                                                  : deboColor),
+                                                  ? (isDark
+                                                      ? AppColors.paboGreen
+                                                          .withAlpha(32)
+                                                      : AppColors.mintSoft)
+                                                  : (isDark
+                                                      ? AppColors.coralNegative
+                                                          .withAlpha(32)
+                                                      : AppColors.coralSoft)),
+                                          borderRadius:
+                                              BorderRadius.circular(999),
+                                        ),
+                                        child: Text(
+                                          item.isSettled
+                                              ? 'Settled'
+                                              : '${item.isPabo ? "Pabo " : "Debo "}${Money.format(item.absBalancePaisa)}',
+                                          style: AppTheme.textStyle(
+                                            fontSize: 12.5,
+                                            fontWeight: FontWeight.w700,
+                                            fontFeatures:
+                                                AppColors.tabularFigures,
+                                            color: item.isSettled
+                                                ? theme.colorScheme
+                                                    .onSurfaceVariant
+                                                : (item.isPabo
+                                                    ? paboColor
+                                                    : deboColor),
+                                          ),
                                         ),
                                       ),
                                     ),
@@ -294,8 +358,14 @@ class DashboardScreen extends ConsumerWidget {
                       onAction: () => context.go('/wallets'),
                     ),
                     const SizedBox(height: 10),
-                    Card(
+                    Container(
                       clipBehavior: Clip.antiAlias,
+                      decoration: BoxDecoration(
+                        color: cardSurface,
+                        borderRadius: BorderRadius.circular(24),
+                        border: Border.all(color: hairline, width: 1),
+                        boxShadow: isDark ? null : AppColors.lightCardShadow,
+                      ),
                       child: Column(
                         children: [
                           for (var i = 0; i < activityFeed.length; i++) ...[
@@ -320,14 +390,40 @@ class DashboardScreen extends ConsumerWidget {
               horizontalPadding,
               8,
               horizontalPadding,
-              108,
+              116,
             ),
             children: [
               const NetWorthHeroCard(),
-              const SizedBox(height: 10),
+              const SizedBox(height: 14),
+
+              if (pendingEntries.isNotEmpty) ...[
+                for (var i = 0; i < pendingEntries.length; i++) ...[
+                  if (i > 0) const SizedBox(height: 10),
+                  CounterpartyResolutionCard(
+                    key: ValueKey<String>(
+                      'dashboard_pending_${pendingEntries[i].id}',
+                    ),
+                    entry: pendingEntries[i],
+                    currentUid: uid,
+                    clearFloatingNav: true,
+                  ),
+                ],
+                const SizedBox(height: 14),
+              ],
+
+              _QuickActionBar(
+                onLend: () => context.go('/lending'),
+                onTransfer: () => context.go('/wallets'),
+                onScanQr: () => context.push('/settings/scan-qr'),
+                onSpending: () => context.go('/budget'),
+                cardSurface: cardSurface,
+                hairline: hairline,
+                isDark: isDark,
+              ),
+              const SizedBox(height: 14),
 
               const TwoTapRoommateBar(),
-              const SizedBox(height: 16),
+              const SizedBox(height: 18),
 
               if (isWide && activityFeed.isNotEmpty)
                 Row(
@@ -345,18 +441,14 @@ class DashboardScreen extends ConsumerWidget {
                   activitySection,
                 ],
               ],
-              const SizedBox(height: 16),
+              const SizedBox(height: 18),
 
-              // Material You 4-circle Quick Actions bar
-              _QuickActionStrip(
-                onKhata: () => context.go('/lending'),
-                onTransfer: () => context.go('/wallets'),
-                onScanQr: () => context.push('/settings/scan-qr'),
-                onSpending: () => context.go('/budget'),
-                accentColor: accentColor,
+              _WeeklySpendingCard(
+                transactions: transactions,
+                cardSurface: cardSurface,
+                hairline: hairline,
+                isDark: isDark,
               ),
-              const SizedBox(height: 16),
-              _WeeklySpendingCard(transactions: transactions),
             ],
           );
         },
@@ -372,7 +464,9 @@ class DashboardScreen extends ConsumerWidget {
         .toList();
     if (parts.isEmpty) return 'HM';
     if (parts.length == 1) {
-      return parts.first.substring(0, math.min(2, parts.first.length)).toUpperCase();
+      return parts.first
+          .substring(0, math.min(2, parts.first.length))
+          .toUpperCase();
     }
     return '${parts.first[0]}${parts[1][0]}'.toUpperCase();
   }
@@ -385,7 +479,9 @@ class DashboardScreen extends ConsumerWidget {
     required List<LoanEntry> loanEntries,
     required Brightness brightness,
   }) {
+    final isDark = brightness == Brightness.dark;
     final paboColor = AppColors.paboFor(brightness);
+    final deboColor = AppColors.deboFor(brightness);
     final surfaceContainer = AppColors.surfaceContainerFor(brightness);
     final primaryContainer = AppColors.primaryContainerFor(brightness);
     final onPrimaryContainer = AppColors.onPrimaryContainerFor(brightness);
@@ -442,9 +538,15 @@ class DashboardScreen extends ConsumerWidget {
           amountText:
               '${isPositivePabo ? "+" : "-"}${Money.format(entry.amountPaisa)}',
           isPositive: isPositivePabo,
+          isNegativeExpense: !isPositivePabo,
           positiveColor: paboColor,
-          iconBg: isPositivePabo ? primaryContainer : secondaryContainer,
-          iconFg: isPositivePabo ? onPrimaryContainer : onSecondaryContainer,
+          negativeColor: deboColor,
+          iconBg: isPositivePabo
+              ? (isDark ? AppColors.paboGreen.withAlpha(32) : AppColors.mintSoft)
+              : (isDark
+                  ? AppColors.coralNegative.withAlpha(32)
+                  : AppColors.coralSoft),
+          iconFg: isPositivePabo ? paboColor : deboColor,
           icon: isRepayment
               ? Icons.handshake_outlined
               : (isPositivePabo
@@ -462,13 +564,15 @@ class DashboardScreen extends ConsumerWidget {
       final walletName = walletById[tx.walletId]?.name ?? 'Wallet';
       final category = DefaultCategories.byId(tx.categoryId);
 
-      final (iconBg, iconFg, icon, amountPrefix, isPositive) = switch (tx.type) {
+      final (iconBg, iconFg, icon, amountPrefix, isPositive, isNeg) =
+          switch (tx.type) {
         TransactionType.expense => (
             surfaceContainer,
             null,
             category.icon,
             '-',
             false,
+            true,
           ),
         TransactionType.transferFee => (
             secondaryContainer,
@@ -476,13 +580,15 @@ class DashboardScreen extends ConsumerWidget {
             Icons.percent_rounded,
             '-',
             false,
+            true,
           ),
         TransactionType.income => (
-            primaryContainer,
-            onPrimaryContainer,
+            isDark ? AppColors.paboGreen.withAlpha(32) : AppColors.mintSoft,
+            paboColor,
             Icons.south_west_rounded,
             '+',
             true,
+            false,
           ),
         TransactionType.transfer => (
             tertiaryContainer,
@@ -490,22 +596,25 @@ class DashboardScreen extends ConsumerWidget {
             Icons.swap_horiz_rounded,
             '',
             false,
+            false,
           ),
         TransactionType.badDebtWriteOff => (
-            secondaryContainer,
-            onSecondaryContainer,
+            isDark ? AppColors.coralNegative.withAlpha(32) : AppColors.coralSoft,
+            deboColor,
             Icons.receipt_long_rounded,
             '-',
             false,
+            true,
           ),
         TransactionType.loanOut ||
         TransactionType.loanIn ||
         TransactionType.repaymentIn ||
         TransactionType.repaymentOut => (
-            tertiaryContainer,
-            onTertiaryContainer,
+            primaryContainer,
+            onPrimaryContainer,
             Icons.swap_horiz_rounded,
             '',
+            false,
             false,
           ),
       };
@@ -523,7 +632,9 @@ class DashboardScreen extends ConsumerWidget {
           subtitle: subtitle,
           amountText: '$amountPrefix${Money.format(tx.amountPaisa)}',
           isPositive: isPositive,
+          isNegativeExpense: isNeg,
           positiveColor: paboColor,
+          negativeColor: deboColor,
           iconBg: iconBg,
           iconFg: iconFg,
           icon: icon,
@@ -560,7 +671,9 @@ class _HeaderIconCircle extends StatelessWidget {
       width: 38,
       height: 38,
       decoration: BoxDecoration(
-        color: theme.colorScheme.surface,
+        color: brightness == Brightness.dark
+            ? AppColors.darkCard
+            : AppColors.lightSurface,
         shape: BoxShape.circle,
         border: Border.all(color: AppColors.hairlineFor(brightness)),
       ),
@@ -575,55 +688,70 @@ class _HeaderIconCircle extends StatelessWidget {
   }
 }
 
-class _QuickActionStrip extends StatelessWidget {
-  const _QuickActionStrip({
-    required this.onKhata,
+/// R2 4-Column `#FFFFFF` `24px` Action Bar (`Lend`, `Transfer`, `Scan QR`, `Spending`)
+class _QuickActionBar extends StatelessWidget {
+  const _QuickActionBar({
+    required this.onLend,
     required this.onTransfer,
     required this.onScanQr,
     required this.onSpending,
-    required this.accentColor,
+    required this.cardSurface,
+    required this.hairline,
+    required this.isDark,
   });
 
-  final VoidCallback onKhata;
+  final VoidCallback onLend;
   final VoidCallback onTransfer;
   final VoidCallback onScanQr;
   final VoidCallback onSpending;
-  final Color accentColor;
+  final Color cardSurface;
+  final Color hairline;
+  final bool isDark;
 
   @override
   Widget build(BuildContext context) {
-    return Row(
-      children: [
-        Expanded(
-          child: _QuickCircleAction(
-            icon: Icons.people_outline_rounded,
-            label: 'Lend',
-            filled: true,
-            onTap: onKhata,
+    return Container(
+      key: const ValueKey<String>('dashboard_action_bar'),
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 12),
+      decoration: BoxDecoration(
+        color: cardSurface,
+        borderRadius: BorderRadius.circular(24),
+        border: Border.all(color: hairline, width: 1),
+        boxShadow: isDark ? null : AppColors.lightCardShadow,
+      ),
+      child: Row(
+        children: [
+          Expanded(
+            child: _QuickCircleAction(
+              icon: Icons.people_outline_rounded,
+              label: 'Lend',
+              isHighlighted: true,
+              onTap: onLend,
+            ),
           ),
-        ),
-        Expanded(
-          child: _QuickCircleAction(
-            icon: Icons.swap_horiz_rounded,
-            label: 'Transfer',
-            onTap: onTransfer,
+          Expanded(
+            child: _QuickCircleAction(
+              icon: Icons.swap_horiz_rounded,
+              label: 'Transfer',
+              onTap: onTransfer,
+            ),
           ),
-        ),
-        Expanded(
-          child: _QuickCircleAction(
-            icon: Icons.qr_code_scanner_rounded,
-            label: 'Scan QR',
-            onTap: onScanQr,
+          Expanded(
+            child: _QuickCircleAction(
+              icon: Icons.qr_code_scanner_rounded,
+              label: 'Scan QR',
+              onTap: onScanQr,
+            ),
           ),
-        ),
-        Expanded(
-          child: _QuickCircleAction(
-            icon: Icons.donut_large_rounded,
-            label: 'Spending',
-            onTap: onSpending,
+          Expanded(
+            child: _QuickCircleAction(
+              icon: Icons.donut_large_rounded,
+              label: 'Spending',
+              onTap: onSpending,
+            ),
           ),
-        ),
-      ],
+        ],
+      ),
     );
   }
 }
@@ -633,49 +761,56 @@ class _QuickCircleAction extends StatelessWidget {
     required this.icon,
     required this.label,
     required this.onTap,
-    this.filled = false,
+    this.isHighlighted = false,
   });
 
   final IconData icon;
   final String label;
   final VoidCallback onTap;
-  final bool filled;
+  final bool isHighlighted;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final brightness = theme.brightness;
+    final isDark = brightness == Brightness.dark;
+    final pillBg = isHighlighted
+        ? (isDark ? AppColors.indigoStart : AppColors.obsidian)
+        : AppColors.surfaceContainerFor(brightness);
+    final iconColor = isHighlighted ? Colors.white : theme.colorScheme.onSurface;
+
     return InkWell(
       borderRadius: BorderRadius.circular(18),
       onTap: onTap,
       child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 4),
+        padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 4),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
             Container(
-              width: 52,
-              height: 52,
+              width: 44,
+              height: 44,
               decoration: BoxDecoration(
-                color: filled
-                    ? AppColors.primarySeed
-                    : AppColors.surfaceContainerFor(brightness),
-                borderRadius: BorderRadius.circular(filled ? 16 : 999),
+                color: pillBg,
+                borderRadius: BorderRadius.circular(16),
               ),
               child: Icon(
                 icon,
-                size: 22,
-                color: filled ? Colors.white : theme.colorScheme.onSurface,
+                size: 20,
+                color: iconColor,
               ),
             ),
             const SizedBox(height: 6),
-            Text(
-              label,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: theme.textTheme.labelSmall?.copyWith(
-                fontWeight: FontWeight.w600,
-                color: theme.colorScheme.onSurface,
+            FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text(
+                label,
+                maxLines: 1,
+                style: AppTheme.textStyle(
+                  fontSize: 11.5,
+                  fontWeight: FontWeight.w600,
+                  color: theme.colorScheme.onSurface,
+                ),
               ),
             ),
           ],
@@ -709,23 +844,25 @@ class _SectionHeader extends StatelessWidget {
               title,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: theme.textTheme.titleMedium?.copyWith(
+              style: AppTheme.textStyle(
+                fontSize: 16,
                 fontWeight: FontWeight.w700,
-                letterSpacing: -0.2,
+                letterSpacing: -0.25,
+                color: theme.colorScheme.onSurface,
               ),
             ),
           ),
           const SizedBox(width: 8),
           InkWell(
-            borderRadius: BorderRadius.circular(8),
+            borderRadius: BorderRadius.circular(999),
             onTap: onAction,
             child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
               child: Text(
                 actionLabel,
-                style: TextStyle(
+                style: AppTheme.textStyle(
                   fontSize: 13,
-                  fontWeight: FontWeight.w600,
+                  fontWeight: FontWeight.w700,
                   color: accent,
                 ),
               ),
@@ -745,7 +882,9 @@ class _UnifiedActivityItem {
     required this.subtitle,
     required this.amountText,
     required this.isPositive,
+    required this.isNegativeExpense,
     required this.positiveColor,
+    required this.negativeColor,
     required this.iconBg,
     required this.iconFg,
     required this.icon,
@@ -757,7 +896,9 @@ class _UnifiedActivityItem {
   final String subtitle;
   final String amountText;
   final bool isPositive;
+  final bool isNegativeExpense;
   final Color positiveColor;
+  final Color negativeColor;
   final Color iconBg;
   final Color? iconFg;
   final IconData icon;
@@ -771,6 +912,12 @@ class _ActivityRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final amountColor = item.isPositive
+        ? item.positiveColor
+        : (item.isNegativeExpense
+            ? item.negativeColor
+            : theme.colorScheme.onSurface);
+
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
       child: Row(
@@ -798,9 +945,10 @@ class _ActivityRow extends StatelessWidget {
                   item.title,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
+                  style: AppTheme.textStyle(
                     fontSize: 14,
                     fontWeight: FontWeight.w600,
+                    color: theme.colorScheme.onSurface,
                   ),
                 ),
                 const SizedBox(height: 2),
@@ -808,7 +956,9 @@ class _ActivityRow extends StatelessWidget {
                   item.subtitle,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: theme.textTheme.bodySmall?.copyWith(
+                  style: AppTheme.textStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w500,
                     color: theme.colorScheme.onSurfaceVariant,
                   ),
                 ),
@@ -823,13 +973,11 @@ class _ActivityRow extends StatelessWidget {
               alignment: Alignment.centerRight,
               child: Text(
                 item.amountText,
-                style: TextStyle(
+                style: AppTheme.textStyle(
                   fontSize: 14,
                   fontWeight: FontWeight.w700,
                   fontFeatures: AppColors.tabularFigures,
-                  color: item.isPositive
-                      ? item.positiveColor
-                      : theme.colorScheme.onSurface,
+                  color: amountColor,
                 ),
               ),
             ),
@@ -840,12 +988,20 @@ class _ActivityRow extends StatelessWidget {
   }
 }
 
-/// Seven-day personal spending bar card (inspired by Banani's WeekChart.jsx),
-/// calculated strictly from real `countsTowardBudget` transactions.
+/// Seven-day personal spending capsule bar card, calculated strictly from
+/// `countsTowardBudget == true` transactions.
 class _WeeklySpendingCard extends StatelessWidget {
-  const _WeeklySpendingCard({required this.transactions});
+  const _WeeklySpendingCard({
+    required this.transactions,
+    required this.cardSurface,
+    required this.hairline,
+    required this.isDark,
+  });
 
   final List<WalletTransaction> transactions;
+  final Color cardSurface;
+  final Color hairline;
+  final bool isDark;
 
   static const List<String> _dayLetters = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
 
@@ -875,118 +1031,125 @@ class _WeeklySpendingCard extends StatelessWidget {
 
     final maxVal = dailyTotals.fold<int>(0, math.max);
     final inactiveBar = AppColors.surfaceContainerHighFor(brightness);
-    final primaryContainer = AppColors.primaryContainerFor(brightness);
-    final onPrimaryContainer = AppColors.onPrimaryContainerFor(brightness);
+    final activeBar = isDark ? AppColors.indigoStart : AppColors.obsidian;
 
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(18, 16, 18, 16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'Spending last 7 days',
-                        style: theme.textTheme.titleSmall?.copyWith(
-                          fontWeight: FontWeight.w700,
-                        ),
+    return Container(
+      decoration: BoxDecoration(
+        color: cardSurface,
+        borderRadius: BorderRadius.circular(24),
+        border: Border.all(color: hairline, width: 1),
+        boxShadow: isDark ? null : AppColors.lightCardShadow,
+      ),
+      padding: const EdgeInsets.fromLTRB(18, 16, 18, 16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Spending last 7 days',
+                      style: AppTheme.textStyle(
+                        fontSize: 15,
+                        fontWeight: FontWeight.w700,
+                        color: theme.colorScheme.onSurface,
                       ),
-                      const SizedBox(height: 2),
-                      Text(
-                        'Personal budget only · ${Money.format(weeklySum)} total',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          color: theme.colorScheme.onSurfaceVariant,
-                          fontFeatures: AppColors.tabularFigures,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(width: 8),
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 10,
-                    vertical: 4,
-                  ),
-                  decoration: BoxDecoration(
-                    color: primaryContainer,
-                    borderRadius: BorderRadius.circular(999),
-                  ),
-                  child: Text(
-                    '7 days',
-                    style: TextStyle(
-                      fontSize: 11,
-                      fontWeight: FontWeight.w700,
-                      color: onPrimaryContainer,
                     ),
+                    const SizedBox(height: 2),
+                    Text(
+                      'Personal budget only · ${Money.format(weeklySum)} total',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: AppTheme.textStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w500,
+                        color: theme.colorScheme.onSurfaceVariant,
+                        fontFeatures: AppColors.tabularFigures,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 8),
+              Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 4,
+                ),
+                decoration: BoxDecoration(
+                  color: AppColors.primaryContainerFor(brightness),
+                  borderRadius: BorderRadius.circular(999),
+                ),
+                child: Text(
+                  '7 days',
+                  style: AppTheme.textStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w700,
+                    color: AppColors.onPrimaryContainerFor(brightness),
                   ),
                 ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 16),
+          SizedBox(
+            height: 88,
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.end,
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                for (var i = 0; i < 7; i++)
+                  Builder(
+                    builder: (context) {
+                      final date = todayStart.subtract(
+                        Duration(days: 6 - i),
+                      );
+                      final label = _dayLetters[date.weekday - 1];
+                      final amount = dailyTotals[i];
+                      final isToday = i == 6;
+                      final isHighlighted =
+                          isToday || (amount > 0 && amount == maxVal);
+                      final height = maxVal <= 0
+                          ? 14.0
+                          : (14.0 + (amount / maxVal) * 52.0);
+                      return Expanded(
+                        child: Column(
+                          mainAxisAlignment: MainAxisAlignment.end,
+                          children: [
+                            Container(
+                              width: 22,
+                              height: height,
+                              decoration: BoxDecoration(
+                                color: isHighlighted ? activeBar : inactiveBar,
+                                borderRadius: BorderRadius.circular(999),
+                              ),
+                            ),
+                            const SizedBox(height: 6),
+                            Text(
+                              label,
+                              style: AppTheme.textStyle(
+                                fontSize: 11.5,
+                                fontWeight: isToday
+                                    ? FontWeight.w700
+                                    : FontWeight.w500,
+                                color: isToday
+                                    ? AppColors.accentFor(brightness)
+                                    : theme.colorScheme.onSurfaceVariant,
+                              ),
+                            ),
+                          ],
+                        ),
+                      );
+                    },
+                  ),
               ],
             ),
-            const SizedBox(height: 16),
-            SizedBox(
-              height: 88,
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.end,
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  for (var i = 0; i < 7; i++)
-                    Builder(
-                      builder: (context) {
-                        final date = todayStart.subtract(
-                          Duration(days: 6 - i),
-                        );
-                        final label = _dayLetters[date.weekday - 1];
-                        final amount = dailyTotals[i];
-                        final isToday = i == 6;
-                        final height = maxVal <= 0
-                            ? 14.0
-                            : (14.0 + (amount / maxVal) * 52.0);
-                        return Expanded(
-                          child: Column(
-                            mainAxisAlignment: MainAxisAlignment.end,
-                            children: [
-                              Container(
-                                width: 22,
-                                height: height,
-                                decoration: BoxDecoration(
-                                  color: isToday || (amount > 0 && amount == maxVal)
-                                      ? AppColors.primarySeed
-                                      : inactiveBar,
-                                  borderRadius: BorderRadius.circular(999),
-                                ),
-                              ),
-                              const SizedBox(height: 6),
-                              Text(
-                                label,
-                                style: TextStyle(
-                                  fontSize: 11.5,
-                                  fontWeight: isToday
-                                      ? FontWeight.w700
-                                      : FontWeight.w500,
-                                  color: isToday
-                                      ? AppColors.accentFor(brightness)
-                                      : theme.colorScheme.onSurfaceVariant,
-                                ),
-                              ),
-                            ],
-                          ),
-                        );
-                      },
-                    ),
-                ],
-              ),
-            ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }

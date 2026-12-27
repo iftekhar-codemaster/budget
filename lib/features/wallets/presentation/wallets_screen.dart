@@ -3,12 +3,16 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/constants/default_categories.dart';
 import '../../../core/theme/app_colors.dart';
+import '../../../core/theme/app_theme.dart';
 import '../../../core/utils/money.dart';
+import '../../../core/widgets/app_toast.dart';
+import '../../../core/widgets/quick_log_sheet.dart';
 import '../../../data/providers/repository_providers.dart';
 import '../../../domain/enums/ledger_enums.dart';
 import '../../../domain/models/wallet.dart';
 import '../../../domain/models/wallet_transaction.dart';
 import 'widgets/wallet_brand_card.dart';
+import 'widgets/wallet_swap_module.dart';
 import 'widgets/wallet_transfer_sheet.dart';
 
 enum _WalletTxGroup {
@@ -42,7 +46,7 @@ enum _WalletTxGroup {
 }
 
 /// Branded Wallets Overview (`Hand Cash`, `bKash`, `Nagad`, Custom) +
-/// Cash-Out Fee Engine + Filterable Wallet Ledger.
+/// Connected Notched Cash-Out / Swap Module + Filterable Wallet Ledger (`R4`).
 class WalletsScreen extends ConsumerStatefulWidget {
   const WalletsScreen({super.key});
 
@@ -71,6 +75,11 @@ class _WalletsScreenState extends ConsumerState<WalletsScreen> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final brightness = theme.brightness;
+    final isDark = brightness == Brightness.dark;
+    final cardSurface = isDark ? AppColors.darkCard : AppColors.lightSurface;
+    final hairline = AppColors.hairlineFor(brightness);
+
     final allWallets = switch (ref.watch(walletsStreamProvider)) {
       AsyncData(:final value) => value,
       _ => const <Wallet>[],
@@ -104,6 +113,11 @@ class _WalletsScreenState extends ConsumerState<WalletsScreen> {
         title: const Text('Wallets (Cash / bKash / Nagad)'),
         actions: [
           IconButton(
+            tooltip: 'Quick Log',
+            icon: const Icon(Icons.bolt_rounded),
+            onPressed: () => QuickLogSheet.show(context),
+          ),
+          IconButton(
             tooltip: 'Create Custom Wallet',
             onPressed: () => _showCreateCustomWalletSheet(context),
             icon: const Icon(Icons.add_rounded),
@@ -132,7 +146,7 @@ class _WalletsScreenState extends ConsumerState<WalletsScreen> {
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 920),
           child: ListView(
-            padding: const EdgeInsets.fromLTRB(16, 10, 16, 104),
+            padding: const EdgeInsets.fromLTRB(16, 10, 16, 116),
             children: [
               _TotalBalanceBanner(
                 totalAvailablePaisa: totalAvailablePaisa,
@@ -234,16 +248,35 @@ class _WalletsScreenState extends ConsumerState<WalletsScreen> {
                   );
                 },
               ),
-              OutlinedButton.icon(
-                onPressed: () => _showCreateCustomWalletSheet(context),
-                icon: const Icon(Icons.savings_outlined),
-                label: const Text('+ Create Custom Wallet'),
+              Align(
+                alignment: Alignment.centerLeft,
+                child: OutlinedButton.icon(
+                  onPressed: () => _showCreateCustomWalletSheet(context),
+                  style: OutlinedButton.styleFrom(
+                    backgroundColor: cardSurface,
+                    side: BorderSide(color: hairline),
+                    shape: const StadiumBorder(),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 16,
+                      vertical: 11,
+                    ),
+                  ),
+                  icon: const Icon(Icons.savings_outlined, size: 18),
+                  label: const Text('+ Create Custom Wallet'),
+                ),
               ),
-              const SizedBox(height: 20),
+              const SizedBox(height: 16),
+
+              // Connected Notched Cash-Out & Swap Module
+              const WalletSwapModule(),
+
+              const SizedBox(height: 22),
               Text(
                 'Recent Wallet Activity',
-                style: theme.textTheme.titleSmall?.copyWith(
-                  fontWeight: FontWeight.w700,
+                style: AppTheme.textStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.w800,
+                  color: theme.colorScheme.onSurface,
                 ),
               ),
               const SizedBox(height: 10),
@@ -251,19 +284,19 @@ class _WalletsScreenState extends ConsumerState<WalletsScreen> {
                 scrollDirection: Axis.horizontal,
                 child: Row(
                   children: [
-                    FilterChip(
+                    _WalletFilterPillChip(
                       selected: _selectedWalletIdFilter == null,
-                      label: const Text('All Wallets'),
-                      onSelected: (_) {
+                      label: 'All Wallets',
+                      onSelected: () {
                         setState(() => _selectedWalletIdFilter = null);
                       },
                     ),
                     for (final w in activeWallets) ...[
                       const SizedBox(width: 8),
-                      FilterChip(
+                      _WalletFilterPillChip(
                         selected: _selectedWalletIdFilter == w.id,
-                        label: Text(_walletFilterChipLabel(w)),
-                        onSelected: (_) {
+                        label: _walletFilterChipLabel(w),
+                        onSelected: () {
                           setState(() {
                             _selectedWalletIdFilter =
                                 _selectedWalletIdFilter == w.id ? null : w.id;
@@ -280,10 +313,10 @@ class _WalletsScreenState extends ConsumerState<WalletsScreen> {
                 child: Row(
                   children: [
                     for (final group in _WalletTxGroup.values) ...[
-                      FilterChip(
+                      _WalletFilterPillChip(
                         selected: _selectedTxGroup == group,
-                        label: Text(group.label),
-                        onSelected: (_) {
+                        label: group.label,
+                        onSelected: () {
                           setState(() => _selectedTxGroup = group);
                         },
                       ),
@@ -294,30 +327,42 @@ class _WalletsScreenState extends ConsumerState<WalletsScreen> {
               ),
               const SizedBox(height: 12),
               if (filteredTxs.isEmpty)
-                Card(
-                  child: Padding(
-                    padding: const EdgeInsets.all(20),
-                    child: Column(
-                      children: [
-                        Icon(
-                          Icons.receipt_long_outlined,
-                          size: 32,
+                Container(
+                  decoration: BoxDecoration(
+                    color: cardSurface,
+                    borderRadius: BorderRadius.circular(24),
+                    border: Border.all(color: hairline),
+                    boxShadow: isDark ? null : AppColors.lightCardShadow,
+                  ),
+                  padding: const EdgeInsets.all(24),
+                  child: Column(
+                    children: [
+                      Icon(
+                        Icons.receipt_long_outlined,
+                        size: 32,
+                        color: theme.colorScheme.onSurfaceVariant,
+                      ),
+                      const SizedBox(height: 8),
+                      Text(
+                        'No matching wallet transactions',
+                        style: AppTheme.textStyle(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w600,
                           color: theme.colorScheme.onSurfaceVariant,
                         ),
-                        const SizedBox(height: 8),
-                        Text(
-                          'No matching wallet transactions',
-                          style: theme.textTheme.bodyMedium?.copyWith(
-                            color: theme.colorScheme.onSurfaceVariant,
-                          ),
-                        ),
-                      ],
-                    ),
+                      ),
+                    ],
                   ),
                 )
               else
-                Card(
+                Container(
                   clipBehavior: Clip.antiAlias,
+                  decoration: BoxDecoration(
+                    color: cardSurface,
+                    borderRadius: BorderRadius.circular(24),
+                    border: Border.all(color: hairline),
+                    boxShadow: isDark ? null : AppColors.lightCardShadow,
+                  ),
                   child: Column(
                     children: [
                       for (var i = 0;
@@ -329,7 +374,7 @@ class _WalletsScreenState extends ConsumerState<WalletsScreen> {
                             thickness: 1,
                             indent: 16,
                             endIndent: 16,
-                            color: AppColors.hairlineFor(theme.brightness),
+                            color: hairline,
                           ),
                         _WalletTransactionTile(
                           tx: filteredTxs[i],
@@ -389,6 +434,49 @@ class _WalletsScreenState extends ConsumerState<WalletsScreen> {
   }
 }
 
+class _WalletFilterPillChip extends StatelessWidget {
+  const _WalletFilterPillChip({
+    required this.selected,
+    required this.label,
+    required this.onSelected,
+  });
+
+  final bool selected;
+  final String label;
+  final VoidCallback onSelected;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final brightness = theme.brightness;
+    final isDark = brightness == Brightness.dark;
+    final selectedBg = isDark ? AppColors.indigoStart : AppColors.obsidian;
+    final unselectedBg = isDark
+        ? AppColors.darkCard
+        : AppColors.lightSurface;
+
+    return FilterChip(
+      showCheckmark: false,
+      selected: selected,
+      backgroundColor: unselectedBg,
+      selectedColor: selectedBg,
+      side: BorderSide(
+        color: selected ? selectedBg : AppColors.hairlineFor(brightness),
+      ),
+      shape: const StadiumBorder(),
+      label: Text(
+        label,
+        style: AppTheme.textStyle(
+          fontSize: 12.5,
+          fontWeight: selected ? FontWeight.w700 : FontWeight.w600,
+          color: selected ? Colors.white : theme.colorScheme.onSurface,
+        ),
+      ),
+      onSelected: (_) => onSelected(),
+    );
+  }
+}
+
 class _TotalBalanceBanner extends StatelessWidget {
   const _TotalBalanceBanner({
     required this.totalAvailablePaisa,
@@ -402,14 +490,19 @@ class _TotalBalanceBanner extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-
     return Container(
       decoration: BoxDecoration(
-        color: AppColors.primarySeed,
+        gradient: AppColors.heroIndigoGradient,
         borderRadius: BorderRadius.circular(28),
+        boxShadow: const <BoxShadow>[
+          BoxShadow(
+            color: Color(0x287B72F7),
+            blurRadius: 20,
+            offset: Offset(0, 8),
+          ),
+        ],
       ),
-      padding: const EdgeInsets.fromLTRB(18, 16, 18, 16),
+      padding: const EdgeInsets.fromLTRB(20, 18, 20, 18),
       child: Row(
         children: [
           Expanded(
@@ -423,41 +516,45 @@ class _TotalBalanceBanner extends StatelessWidget {
                   children: [
                     Text(
                       'Total Available Balance',
-                      style: theme.textTheme.labelMedium?.copyWith(
-                        color: Colors.white.withAlpha(210),
-                        fontWeight: FontWeight.w500,
+                      style: AppTheme.textStyle(
+                        color: Colors.white.withAlpha(225),
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w600,
                       ),
                     ),
                     Container(
                       padding: const EdgeInsets.symmetric(
-                        horizontal: 8,
-                        vertical: 2,
+                        horizontal: 9,
+                        vertical: 3,
                       ),
                       decoration: BoxDecoration(
-                        color: Colors.white.withAlpha(28),
+                        color: Colors.white.withAlpha(34),
                         borderRadius: BorderRadius.circular(999),
                       ),
                       child: Text(
                         '$activeWalletCount active',
-                        style: const TextStyle(
-                          fontSize: 10.5,
-                          fontWeight: FontWeight.w600,
+                        style: AppTheme.textStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w700,
                           color: Colors.white,
+                          fontFeatures: AppColors.tabularFigures,
                         ),
                       ),
                     ),
                   ],
                 ),
-                const SizedBox(height: 4),
+                const SizedBox(height: 6),
                 FittedBox(
                   fit: BoxFit.scaleDown,
                   alignment: Alignment.centerLeft,
                   child: Text(
                     Money.format(totalAvailablePaisa),
-                    style: theme.textTheme.headlineMedium?.copyWith(
+                    style: AppTheme.textStyle(
                       color: Colors.white,
+                      fontSize: 32,
                       fontWeight: FontWeight.w800,
-                      letterSpacing: -0.6,
+                      letterSpacing: -0.9,
+                      height: 1.1,
                       fontFeatures: AppColors.tabularFigures,
                     ),
                   ),
@@ -465,16 +562,14 @@ class _TotalBalanceBanner extends StatelessWidget {
               ],
             ),
           ),
-          const SizedBox(width: 10),
+          const SizedBox(width: 12),
           FilledButton.icon(
             onPressed: onTransfer,
             style: FilledButton.styleFrom(
-              backgroundColor: Colors.white,
-              foregroundColor: AppColors.primarySeed,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(999),
-              ),
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+              backgroundColor: AppColors.obsidian,
+              foregroundColor: Colors.white,
+              shape: const StadiumBorder(),
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
             ),
             icon: const Icon(Icons.swap_horiz_rounded, size: 18),
             label: const Text('Transfer'),
@@ -539,11 +634,7 @@ class _WalletTransactionTile extends StatelessWidget {
     final accentColor = AppColors.accentFor(brightness);
     final warningColor = AppColors.warningFor(brightness);
 
-    final amountColor = isInflow
-        ? paboColor
-        : (isOutflow
-            ? theme.colorScheme.onSurface
-            : theme.colorScheme.onSurface);
+    final amountColor = isInflow ? paboColor : theme.colorScheme.onSurface;
 
     final IconData leadingIcon;
     final Color leadingBg;
@@ -596,9 +687,10 @@ class _WalletTransactionTile extends StatelessWidget {
                   tx.note.isEmpty ? tx.type.label : tx.note,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
+                  style: AppTheme.textStyle(
                     fontSize: 14,
-                    fontWeight: FontWeight.w600,
+                    fontWeight: FontWeight.w700,
+                    color: theme.colorScheme.onSurface,
                   ),
                 ),
                 const SizedBox(height: 2),
@@ -606,7 +698,9 @@ class _WalletTransactionTile extends StatelessWidget {
                   subtitleText,
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
-                  style: theme.textTheme.bodySmall?.copyWith(
+                  style: AppTheme.textStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w500,
                     color: theme.colorScheme.onSurfaceVariant,
                   ),
                 ),
@@ -621,9 +715,9 @@ class _WalletTransactionTile extends StatelessWidget {
               alignment: Alignment.centerRight,
               child: Text(
                 amountText,
-                style: TextStyle(
+                style: AppTheme.textStyle(
                   fontSize: 14,
-                  fontWeight: FontWeight.w700,
+                  fontWeight: FontWeight.w800,
                   fontFeatures: AppColors.tabularFigures,
                   color: tx.type == TransactionType.transferFee
                       ? deboColor
@@ -677,6 +771,7 @@ class _CreateCustomWalletSheetState
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
     return Padding(
       padding: EdgeInsets.fromLTRB(
         20,
@@ -691,22 +786,24 @@ class _CreateCustomWalletSheetState
           children: [
             Row(
               children: [
-                    Icon(Icons.savings_rounded, color: _selectedColor),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: Text(
-                        'Create Custom Wallet',
-                        style: theme.textTheme.titleLarge?.copyWith(
-                          fontWeight: FontWeight.w800,
-                        ),
-                      ),
+                Icon(Icons.savings_rounded, color: _selectedColor),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    'Create Custom Wallet',
+                    style: AppTheme.textStyle(
+                      fontSize: 18,
+                      fontWeight: FontWeight.w800,
+                      color: theme.colorScheme.onSurface,
                     ),
-                    IconButton(
-                      onPressed: () => Navigator.of(context).pop(),
-                      icon: const Icon(Icons.close_rounded),
-                    ),
-                  ],
+                  ),
                 ),
+                IconButton(
+                  onPressed: () => Navigator.of(context).pop(),
+                  icon: const Icon(Icons.close_rounded),
+                ),
+              ],
+            ),
             const SizedBox(height: 12),
             TextField(
               controller: _nameCtrl,
@@ -740,8 +837,10 @@ class _CreateCustomWalletSheetState
             const SizedBox(height: 14),
             Text(
               'Pocket Color',
-              style: theme.textTheme.labelLarge?.copyWith(
+              style: AppTheme.textStyle(
+                fontSize: 13,
                 fontWeight: FontWeight.w700,
+                color: theme.colorScheme.onSurface,
               ),
             ),
             const SizedBox(height: 8),
@@ -779,6 +878,13 @@ class _CreateCustomWalletSheetState
             ),
             const SizedBox(height: 18),
             FilledButton.icon(
+              style: FilledButton.styleFrom(
+                backgroundColor:
+                    isDark ? AppColors.indigoStart : AppColors.obsidian,
+                foregroundColor: Colors.white,
+                shape: const StadiumBorder(),
+                padding: const EdgeInsets.symmetric(vertical: 14),
+              ),
               onPressed: _isSaving ? null : _submit,
               icon: const Icon(Icons.add_circle_outline_rounded),
               label: const Text('Save Wallet'),
@@ -790,6 +896,7 @@ class _CreateCustomWalletSheetState
   }
 
   Future<void> _submit() async {
+    if (_isSaving) return;
     final name = _nameCtrl.text.trim();
     if (name.isEmpty) {
       setState(() => _error = 'Enter a wallet name');
@@ -805,6 +912,7 @@ class _CreateCustomWalletSheetState
     }
 
     setState(() => _isSaving = true);
+    final messenger = ScaffoldMessenger.maybeOf(context);
     try {
       final uid = ref.read(activeUidProvider);
       final account = _accountCtrl.text.trim();
@@ -815,8 +923,22 @@ class _CreateCustomWalletSheetState
             initialBalancePaisa: initialPaisa,
             customColorValue: _selectedColor.toARGB32(),
           );
+      if (messenger != null) {
+        AppToast.showWithMessenger(
+          messenger,
+          message: 'Created wallet "$name" (${Money.format(initialPaisa)})',
+        );
+      }
       if (mounted) {
         Navigator.of(context).pop();
+      }
+    } catch (e) {
+      if (messenger != null) {
+        AppToast.showWithMessenger(
+          messenger,
+          message: 'Could not create wallet: $e',
+          isError: true,
+        );
       }
     } finally {
       if (mounted) {
@@ -846,6 +968,7 @@ class _WalletExpenseSheetState extends ConsumerState<_WalletExpenseSheet> {
   late String _walletId = widget.initialWalletId;
   String _categoryId = DefaultCategories.all.first.id;
   bool _isSaving = false;
+  String? _amountError;
 
   @override
   void dispose() {
@@ -857,6 +980,7 @@ class _WalletExpenseSheetState extends ConsumerState<_WalletExpenseSheet> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
     return Padding(
       padding: EdgeInsets.fromLTRB(
         20,
@@ -871,59 +995,67 @@ class _WalletExpenseSheetState extends ConsumerState<_WalletExpenseSheet> {
           children: [
             Text(
               'Log Wallet Expense',
-              style: theme.textTheme.titleLarge?.copyWith(
+              style: AppTheme.textStyle(
+                fontSize: 18,
                 fontWeight: FontWeight.w800,
+                color: theme.colorScheme.onSurface,
               ),
             ),
-                const SizedBox(height: 12),
-                DropdownButtonFormField<String>(
-                  key: ValueKey('exp_wallet_$_walletId'),
-                  initialValue: _walletId,
-                  isExpanded: true,
-                  decoration: const InputDecoration(labelText: 'Pay From Wallet'),
-                  items: [
-                    for (final w in widget.wallets)
-                      DropdownMenuItem(
-                        value: w.id,
-                        child: Text(
-                          '${w.name} (${Money.format(w.balancePaisa)})',
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ),
-                  ],
-                  onChanged: (v) {
-                    if (v != null) setState(() => _walletId = v);
-                  },
-                ),
-                const SizedBox(height: 12),
-                DropdownButtonFormField<String>(
-                  key: ValueKey('exp_cat_$_categoryId'),
-                  initialValue: _categoryId,
-                  isExpanded: true,
-                  decoration: const InputDecoration(labelText: 'Category'),
-                  items: [
-                    for (final cat in DefaultCategories.all)
-                      DropdownMenuItem(
-                        value: cat.id,
-                        child: Text(
-                          cat.label,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ),
-                  ],
-                  onChanged: (v) {
-                    if (v != null) setState(() => _categoryId = v);
-                  },
-                ),
+            const SizedBox(height: 12),
+            DropdownButtonFormField<String>(
+              key: ValueKey('exp_wallet_$_walletId'),
+              initialValue: _walletId,
+              isExpanded: true,
+              decoration: const InputDecoration(labelText: 'Pay From Wallet'),
+              items: [
+                for (final w in widget.wallets)
+                  DropdownMenuItem(
+                    value: w.id,
+                    child: Text(
+                      '${w.name} (${Money.format(w.balancePaisa)})',
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+              ],
+              onChanged: (v) {
+                if (v != null) setState(() => _walletId = v);
+              },
+            ),
+            const SizedBox(height: 12),
+            DropdownButtonFormField<String>(
+              key: ValueKey('exp_cat_$_categoryId'),
+              initialValue: _categoryId,
+              isExpanded: true,
+              decoration: const InputDecoration(labelText: 'Category'),
+              items: [
+                for (final cat in DefaultCategories.all)
+                  DropdownMenuItem(
+                    value: cat.id,
+                    child: Text(
+                      cat.label,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+              ],
+              onChanged: (v) {
+                if (v != null) setState(() => _categoryId = v);
+              },
+            ),
             const SizedBox(height: 12),
             TextField(
               controller: _amountCtrl,
               keyboardType:
                   const TextInputType.numberWithOptions(decimal: true),
-              decoration: const InputDecoration(
+              decoration: InputDecoration(
                 labelText: 'Expense Amount (৳)',
                 prefixText: '৳ ',
+                errorText: _amountError,
               ),
+              onChanged: (_) {
+                if (_amountError != null) {
+                  setState(() => _amountError = null);
+                }
+              },
             ),
             const SizedBox(height: 12),
             TextField(
@@ -934,6 +1066,13 @@ class _WalletExpenseSheetState extends ConsumerState<_WalletExpenseSheet> {
             ),
             const SizedBox(height: 18),
             FilledButton.icon(
+              style: FilledButton.styleFrom(
+                backgroundColor:
+                    isDark ? AppColors.indigoStart : AppColors.obsidian,
+                foregroundColor: Colors.white,
+                shape: const StadiumBorder(),
+                padding: const EdgeInsets.symmetric(vertical: 14),
+              ),
               onPressed: _isSaving ? null : _submit,
               icon: const Icon(Icons.check_rounded),
               label: const Text('Save Expense'),
@@ -945,10 +1084,15 @@ class _WalletExpenseSheetState extends ConsumerState<_WalletExpenseSheet> {
   }
 
   Future<void> _submit() async {
+    if (_isSaving) return;
     final amountPaisa = Money.tryParseInputToPaisa(_amountCtrl.text) ?? 0;
-    if (amountPaisa <= 0) return;
+    if (amountPaisa <= 0) {
+      setState(() => _amountError = 'Enter an amount greater than ৳0');
+      return;
+    }
 
     setState(() => _isSaving = true);
+    final messenger = ScaffoldMessenger.maybeOf(context);
     try {
       await ref.read(walletRepositoryProvider).logExpense(
             uid: ref.read(activeUidProvider),
@@ -957,8 +1101,22 @@ class _WalletExpenseSheetState extends ConsumerState<_WalletExpenseSheet> {
             categoryId: _categoryId,
             note: _noteCtrl.text.trim(),
           );
+      if (messenger != null) {
+        AppToast.showWithMessenger(
+          messenger,
+          message: 'Logged ${Money.format(amountPaisa)} expense',
+        );
+      }
       if (mounted) {
         Navigator.of(context).pop();
+      }
+    } catch (e) {
+      if (messenger != null) {
+        AppToast.showWithMessenger(
+          messenger,
+          message: 'Could not save expense: $e',
+          isError: true,
+        );
       }
     } finally {
       if (mounted) {
@@ -986,6 +1144,7 @@ class _WalletIncomeSheetState extends ConsumerState<_WalletIncomeSheet> {
   final _noteCtrl = TextEditingController(text: 'Allowance from home');
   late String _walletId = widget.initialWalletId;
   bool _isSaving = false;
+  String? _amountError;
 
   @override
   void dispose() {
@@ -997,6 +1156,7 @@ class _WalletIncomeSheetState extends ConsumerState<_WalletIncomeSheet> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
     return Padding(
       padding: EdgeInsets.fromLTRB(
         20,
@@ -1011,41 +1171,49 @@ class _WalletIncomeSheetState extends ConsumerState<_WalletIncomeSheet> {
           children: [
             Text(
               'Add Income / Allowance',
-              style: theme.textTheme.titleLarge?.copyWith(
+              style: AppTheme.textStyle(
+                fontSize: 18,
                 fontWeight: FontWeight.w800,
+                color: theme.colorScheme.onSurface,
               ),
             ),
-                const SizedBox(height: 12),
-                DropdownButtonFormField<String>(
-                  key: ValueKey('inc_wallet_$_walletId'),
-                  initialValue: _walletId,
-                  isExpanded: true,
-                  decoration: const InputDecoration(
-                    labelText: 'Deposit Into Wallet',
+            const SizedBox(height: 12),
+            DropdownButtonFormField<String>(
+              key: ValueKey('inc_wallet_$_walletId'),
+              initialValue: _walletId,
+              isExpanded: true,
+              decoration: const InputDecoration(
+                labelText: 'Deposit Into Wallet',
+              ),
+              items: [
+                for (final w in widget.wallets)
+                  DropdownMenuItem(
+                    value: w.id,
+                    child: Text(
+                      '${w.name} (${Money.format(w.balancePaisa)})',
+                      overflow: TextOverflow.ellipsis,
+                    ),
                   ),
-                  items: [
-                    for (final w in widget.wallets)
-                      DropdownMenuItem(
-                        value: w.id,
-                        child: Text(
-                          '${w.name} (${Money.format(w.balancePaisa)})',
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ),
-                  ],
-                  onChanged: (v) {
-                    if (v != null) setState(() => _walletId = v);
-                  },
-                ),
+              ],
+              onChanged: (v) {
+                if (v != null) setState(() => _walletId = v);
+              },
+            ),
             const SizedBox(height: 12),
             TextField(
               controller: _amountCtrl,
               keyboardType:
                   const TextInputType.numberWithOptions(decimal: true),
-              decoration: const InputDecoration(
+              decoration: InputDecoration(
                 labelText: 'Amount (৳)',
                 prefixText: '৳ ',
+                errorText: _amountError,
               ),
+              onChanged: (_) {
+                if (_amountError != null) {
+                  setState(() => _amountError = null);
+                }
+              },
             ),
             const SizedBox(height: 12),
             TextField(
@@ -1056,6 +1224,13 @@ class _WalletIncomeSheetState extends ConsumerState<_WalletIncomeSheet> {
             ),
             const SizedBox(height: 18),
             FilledButton.icon(
+              style: FilledButton.styleFrom(
+                backgroundColor:
+                    isDark ? AppColors.indigoStart : AppColors.obsidian,
+                foregroundColor: Colors.white,
+                shape: const StadiumBorder(),
+                padding: const EdgeInsets.symmetric(vertical: 14),
+              ),
               onPressed: _isSaving ? null : _submit,
               icon: const Icon(Icons.add_card_rounded),
               label: const Text('Save Allowance / Income'),
@@ -1067,10 +1242,15 @@ class _WalletIncomeSheetState extends ConsumerState<_WalletIncomeSheet> {
   }
 
   Future<void> _submit() async {
+    if (_isSaving) return;
     final amountPaisa = Money.tryParseInputToPaisa(_amountCtrl.text) ?? 0;
-    if (amountPaisa <= 0) return;
+    if (amountPaisa <= 0) {
+      setState(() => _amountError = 'Enter an amount greater than ৳0');
+      return;
+    }
 
     setState(() => _isSaving = true);
+    final messenger = ScaffoldMessenger.maybeOf(context);
     try {
       await ref.read(walletRepositoryProvider).logIncome(
             uid: ref.read(activeUidProvider),
@@ -1078,8 +1258,22 @@ class _WalletIncomeSheetState extends ConsumerState<_WalletIncomeSheet> {
             amountPaisa: amountPaisa,
             note: _noteCtrl.text.trim(),
           );
+      if (messenger != null) {
+        AppToast.showWithMessenger(
+          messenger,
+          message: 'Added ${Money.format(amountPaisa)} allowance / income',
+        );
+      }
       if (mounted) {
         Navigator.of(context).pop();
+      }
+    } catch (e) {
+      if (messenger != null) {
+        AppToast.showWithMessenger(
+          messenger,
+          message: 'Could not save allowance: $e',
+          isError: true,
+        );
       }
     } finally {
       if (mounted) {

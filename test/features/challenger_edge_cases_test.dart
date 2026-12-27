@@ -307,12 +307,28 @@ void main() {
         final txsBefore =
             await store.watchTransactions(HostelSeedData.demoUser.uid).first;
 
-        // Tap Rakib in TwoTapRoommateBar (৳50 from Hand Cash).
-        await tester.tap(
-          find.descendant(
-            of: find.byType(TwoTapRoommateBar),
-            matching: find.text('Rakib'),
-          ),
+        // Scroll TwoTapRoommateBar into view and tap Rakib (৳50 from Hand Cash).
+        await tester.scrollUntilVisible(
+          find.byType(TwoTapRoommateBar),
+          250,
+          scrollable: find.byType(Scrollable).first,
+        );
+        await tester.pumpAndSettle();
+
+        final rakibChip = find.descendant(
+          of: find.byType(TwoTapRoommateBar),
+          matching: find.text('Rakib'),
+        );
+        await tester.ensureVisible(rakibChip);
+        await tester.pumpAndSettle();
+        await tester.tap(rakibChip);
+        await tester.pumpAndSettle();
+
+        // Scroll back up to NetWorthHeroCard and verify coupled values before UNDO
+        await tester.scrollUntilVisible(
+          find.text('Total balance'),
+          -250,
+          scrollable: find.byType(Scrollable).first,
         );
         await tester.pumpAndSettle();
 
@@ -375,7 +391,10 @@ void main() {
         );
         await tester.pumpAndSettle();
 
-        await tester.tap(find.text('Debt Only (Keep Wallets Untouched)'));
+        final dismissBtn = find.text('Debt Only (Keep Wallets Untouched)');
+        await tester.ensureVisible(dismissBtn);
+        await tester.pumpAndSettle();
+        await tester.tap(dismissBtn);
         await tester.pumpAndSettle();
 
         expect(find.textContaining('Synced from Tanvir: ৳50'), findsNothing);
@@ -679,7 +698,13 @@ void main() {
         await tester.pumpAndSettle();
 
         // Scroll outer ListView down to reveal Rakib's Pabo ৳500 card.
-        await tester.drag(find.byType(ListView).first, const Offset(0, -300));
+        await tester.scrollUntilVisible(
+          find.text('Pabo ৳500'),
+          250,
+          scrollable: find.byType(Scrollable).first,
+        );
+        await tester.pumpAndSettle();
+        await tester.ensureVisible(find.text('Pabo ৳500'));
         await tester.pumpAndSettle();
         await tester.tap(find.text('Pabo ৳500'));
         await tester.pumpAndSettle();
@@ -687,19 +712,19 @@ void main() {
         await tester.pageBack();
         await tester.pumpAndSettle();
 
-        await tester.tap(find.text('Khata'));
+        await tester.tap(find.byTooltip('Khata'));
         await tester.pumpAndSettle();
         expect(find.text('1-on-1 Khata (Pabo / Debo)'), findsOneWidget);
 
-        await tester.tap(find.text('Wallets'));
+        await tester.tap(find.byTooltip('Wallets'));
         await tester.pumpAndSettle();
         expect(find.text('Wallets (Cash / bKash / Nagad)'), findsOneWidget);
 
-        await tester.tap(find.text('Budget'));
+        await tester.tap(find.byTooltip('Budget'));
         await tester.pumpAndSettle();
         expect(find.text('Monthly Budget & Spending'), findsOneWidget);
 
-        await tester.tap(find.text('Home'));
+        await tester.tap(find.byTooltip('Home'));
         await tester.pumpAndSettle();
         await tester.tap(find.byTooltip('Profile, QR & Nightly Reminder'));
         await tester.pumpAndSettle();

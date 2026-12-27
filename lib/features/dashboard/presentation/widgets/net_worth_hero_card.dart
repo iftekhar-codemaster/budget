@@ -1,18 +1,27 @@
+import 'dart:math' as math;
+
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../../core/theme/app_colors.dart';
+import '../../../../core/theme/app_theme.dart';
 import '../../../../core/utils/money.dart';
+import '../../../../core/widgets/quick_log_sheet.dart';
 import '../../../../data/providers/repository_providers.dart';
 import '../../../../domain/models/wallet.dart';
 
-/// Material You Hero Balance Card (inspired by Budget Manager Pro):
-/// Deep botanical emerald container with Total Balance, subtle wallet pills,
-/// Effective Money pill, embedded crisp inset Safe-to-Spend + Pabo/Debo panel,
-/// and monthly cycle pace bar.
+/// R2 Stacked Wallet Balance Deck:
+/// - `#F7C578` apricot top peek card (`Effective Net` + `Safe today` / debt summary)
+/// - `#7B72F7`–`#9087FF` indigo gradient total-balance hero card (`28px` radius)
+///   with wallet breakdown pills, `Pabo`/`Debo` status pill row, cycle spend bar,
+///   and bottom-right notched obsidian **`Quick Log`** pill button.
 class NetWorthHeroCard extends ConsumerWidget {
   const NetWorthHeroCard({super.key});
+
+  static const double _peekOffset = 42.0;
+  static const double _notchWidth = 138.0;
+  static const double _notchHeight = 52.0;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -23,15 +32,11 @@ class NetWorthHeroCard extends ConsumerWidget {
       AsyncData(:final value) => value.where((w) => !w.isArchived).toList(),
       _ => const <Wallet>[],
     };
+
     final effectivePaisa = availablePaisa + debtSummary.netPositionPaisa;
     final theme = Theme.of(context);
     final brightness = theme.brightness;
     final isDark = brightness == Brightness.dark;
-    final paboColor = AppColors.paboFor(brightness);
-    final deboColor = AppColors.deboFor(brightness);
-    final warningColor = AppColors.warningFor(brightness);
-    final hairline = AppColors.hairlineFor(brightness);
-    final insetSurface = isDark ? AppColors.darkCard : AppColors.lightSurface;
 
     final pct = budgetStatus == null || budgetStatus.plan.totalLimitPaisa <= 0
         ? 0
@@ -46,286 +51,377 @@ class NetWorthHeroCard extends ConsumerWidget {
     final isOverToday = budgetStatus != null &&
         budgetStatus.spentTodayPaisa > budgetStatus.safeToSpendTodayPaisa;
 
-    return Container(
-      decoration: BoxDecoration(
-        color: AppColors.primarySeed,
-        borderRadius: BorderRadius.circular(28),
-      ),
-      padding: const EdgeInsets.fromLTRB(16, 14, 16, 13),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          // Top Balance + Effective Money Pill
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
+    return Stack(
+      clipBehavior: Clip.none,
+      children: [
+        // Back / Top Apricot Peek Card
+        Container(
+          width: double.infinity,
+          decoration: BoxDecoration(
+            color: AppColors.apricot,
+            borderRadius: BorderRadius.circular(28),
+            boxShadow: isDark ? null : AppColors.lightCardShadow,
+          ),
+          padding: const EdgeInsets.fromLTRB(18, 11, 16, 36),
+          child: Row(
             children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'Total balance',
-                      style: theme.textTheme.labelSmall?.copyWith(
-                        color: Colors.white.withAlpha(205),
-                        fontWeight: FontWeight.w500,
-                      ),
-                    ),
-                    FittedBox(
-                      fit: BoxFit.scaleDown,
-                      alignment: Alignment.centerLeft,
-                      child: Text(
-                        Money.format(availablePaisa),
-                        style: theme.textTheme.headlineMedium?.copyWith(
-                          color: Colors.white,
-                          fontWeight: FontWeight.w800,
-                          letterSpacing: -0.7,
-                          fontFeatures: AppColors.tabularFigures,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
+              const Icon(
+                Icons.account_balance_wallet_outlined,
+                size: 15,
+                color: AppColors.obsidian,
               ),
-              const SizedBox(width: 8),
-              ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 148),
-                child: Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 10,
-                    vertical: 5,
-                  ),
-                  decoration: BoxDecoration(
-                    color: Colors.white.withAlpha(30),
-                    borderRadius: BorderRadius.circular(999),
-                  ),
+              const SizedBox(width: 6),
+              Flexible(
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.centerLeft,
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      const Icon(
-                        Icons.account_balance_wallet_outlined,
-                        size: 13,
-                        color: Colors.white,
+                      Text(
+                        'Effective Net ',
+                        style: AppTheme.textStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                          color: AppColors.obsidian.withAlpha(200),
+                        ),
                       ),
-                      const SizedBox(width: 5),
-                      Flexible(
-                        child: FittedBox(
-                          fit: BoxFit.scaleDown,
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Text(
-                                'Net ',
-                                style: TextStyle(
-                                  fontSize: 11,
-                                  color: Colors.white.withAlpha(205),
-                                  fontWeight: FontWeight.w500,
-                                ),
-                              ),
-                              Text(
-                                Money.format(effectivePaisa),
-                                style: const TextStyle(
-                                  fontSize: 11.5,
-                                  color: Colors.white,
-                                  fontWeight: FontWeight.w700,
-                                  fontFeatures: AppColors.tabularFigures,
-                                ),
-                              ),
-                            ],
-                          ),
+                      Text(
+                        Money.format(effectivePaisa),
+                        style: AppTheme.textStyle(
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w800,
+                          color: AppColors.obsidian,
+                          fontFeatures: AppColors.tabularFigures,
                         ),
                       ),
                     ],
                   ),
                 ),
               ),
-            ],
-          ),
-
-          // Quiet translucent per-wallet pills
-          if (wallets.isNotEmpty) ...[
-            const SizedBox(height: 8),
-            SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              child: Row(
-                children: [
-                  for (var i = 0; i < wallets.length; i++) ...[
-                    if (i > 0) const SizedBox(width: 6),
-                    _HeroWalletPill(wallet: wallets[i]),
-                  ],
-                ],
-              ),
-            ),
-          ],
-
-          const SizedBox(height: 10),
-
-          // Embedded crisp white inset panel (Safe to Spend + Pabo / Debo)
-          Container(
-            decoration: BoxDecoration(
-              color: insetSurface,
-              borderRadius: BorderRadius.circular(18),
-            ),
-            child: Column(
-              children: [
-                if (budgetStatus != null) ...[
-                  InkWell(
-                    borderRadius: const BorderRadius.vertical(
-                      top: Radius.circular(18),
-                    ),
-                    onTap: () => context.go('/budget'),
-                    child: Padding(
-                      padding: const EdgeInsets.fromLTRB(12, 9, 12, 8),
-                      child: Row(
-                        children: [
-                          Container(
-                            width: 34,
-                            height: 34,
-                            decoration: BoxDecoration(
-                              color: AppColors.primaryContainerFor(brightness),
-                              shape: BoxShape.circle,
-                            ),
-                            child: Icon(
-                              Icons.bolt_rounded,
-                              size: 17,
-                              color: AppColors.onPrimaryContainerFor(
-                                brightness,
-                              ),
+              const SizedBox(width: 8),
+              Flexible(
+                child: Align(
+                  alignment: Alignment.centerRight,
+                  child: Material(
+                    color: AppColors.obsidian.withAlpha(22),
+                    borderRadius: BorderRadius.circular(999),
+                    child: InkWell(
+                      borderRadius: BorderRadius.circular(999),
+                      onTap: () => context.go(
+                        budgetStatus != null ? '/budget' : '/lending',
+                      ),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 4,
+                        ),
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Text(
+                            budgetStatus != null
+                                ? 'Safe today: ${Money.format(budgetStatus.safeToSpendTodayPaisa)}'
+                                : 'Net debt: ${Money.format(debtSummary.netPositionPaisa, showPlusSign: true)}',
+                            maxLines: 1,
+                            style: AppTheme.textStyle(
+                              fontSize: 11.5,
+                              fontWeight: FontWeight.w700,
+                              color: AppColors.obsidian,
+                              fontFeatures: AppColors.tabularFigures,
                             ),
                           ),
-                          const SizedBox(width: 10),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+
+        // Front Indigo Gradient Hero Card + Bottom-Right Notched Quick Log Button
+        Padding(
+          padding: const EdgeInsets.only(top: _peekOffset),
+          child: Stack(
+            children: [
+              ClipPath(
+                clipper: const _BottomRightNotchedCardClipper(
+                  cornerRadius: 28,
+                  notchWidth: _notchWidth,
+                  notchHeight: _notchHeight,
+                ),
+                child: Container(
+                  width: double.infinity,
+                  decoration: const BoxDecoration(
+                    gradient: AppColors.heroIndigoGradient,
+                  ),
+                  padding: const EdgeInsets.fromLTRB(18, 16, 18, 14),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      // Total balance header + pace chip
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
                           Expanded(
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
                                 Text(
-                                  'Safe to Spend Today',
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: theme.textTheme.labelSmall?.copyWith(
-                                    color: theme.colorScheme.onSurfaceVariant,
-                                    fontWeight: FontWeight.w500,
+                                  'Total balance',
+                                  style: AppTheme.textStyle(
+                                    fontSize: 12.5,
+                                    fontWeight: FontWeight.w600,
+                                    color: Colors.white.withAlpha(215),
                                   ),
                                 ),
+                                const SizedBox(height: 2),
                                 FittedBox(
                                   fit: BoxFit.scaleDown,
                                   alignment: Alignment.centerLeft,
                                   child: Text(
-                                    Money.format(
-                                      budgetStatus.safeToSpendTodayPaisa,
+                                    Money.format(availablePaisa),
+                                    style: AppTheme.textStyle(
+                                      fontSize: 34,
+                                      fontWeight: FontWeight.w800,
+                                      letterSpacing: -1.0,
+                                      height: 1.12,
+                                      color: Colors.white,
+                                      fontFeatures: AppColors.tabularFigures,
                                     ),
-                                    style: theme.textTheme.titleSmall
-                                        ?.copyWith(
-                                          fontWeight: FontWeight.w800,
-                                          fontFeatures:
-                                              AppColors.tabularFigures,
-                                        ),
                                   ),
                                 ),
                               ],
                             ),
                           ),
-                          const SizedBox(width: 8),
-                          Column(
-                            crossAxisAlignment: CrossAxisAlignment.end,
+                          if (budgetStatus != null) ...[
+                            const SizedBox(width: 8),
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 10,
+                                vertical: 5,
+                              ),
+                              decoration: BoxDecoration(
+                                color: Colors.white.withAlpha(32),
+                                borderRadius: BorderRadius.circular(999),
+                                border: Border.all(
+                                  color: Colors.white.withAlpha(40),
+                                ),
+                              ),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Container(
+                                    width: 7,
+                                    height: 7,
+                                    decoration: BoxDecoration(
+                                      color: isOverToday
+                                          ? AppColors.apricot
+                                          : AppColors.paboGreen,
+                                      shape: BoxShape.circle,
+                                    ),
+                                  ),
+                                  const SizedBox(width: 6),
+                                  Text(
+                                    isOverToday
+                                        ? 'Over pace · ${budgetStatus.remainingDaysInCycle}d'
+                                        : 'On track · ${budgetStatus.remainingDaysInCycle}d',
+                                    style: AppTheme.textStyle(
+                                      fontSize: 11,
+                                      fontWeight: FontWeight.w700,
+                                      color: Colors.white,
+                                      fontFeatures: AppColors.tabularFigures,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
+                        ],
+                      ),
+
+                      // Horizontal wallet breakdown pills
+                      if (wallets.isNotEmpty) ...[
+                        const SizedBox(height: 12),
+                        SingleChildScrollView(
+                          scrollDirection: Axis.horizontal,
+                          child: Row(
                             children: [
-                              Text(
-                                '${budgetStatus.remainingDaysInCycle}d left',
-                                style: theme.textTheme.labelSmall?.copyWith(
-                                  color: theme.colorScheme.onSurfaceVariant,
-                                ),
-                              ),
-                              Text(
-                                isOverToday ? 'Over pace' : 'On track',
-                                style: theme.textTheme.labelSmall?.copyWith(
-                                  color: isOverToday ? warningColor : paboColor,
-                                  fontWeight: FontWeight.w700,
-                                ),
-                              ),
+                              for (var i = 0; i < wallets.length; i++) ...[
+                                if (i > 0) const SizedBox(width: 6),
+                                _HeroWalletPill(wallet: wallets[i]),
+                              ],
                             ],
+                          ),
+                        ),
+                      ],
+
+                      const SizedBox(height: 12),
+
+                      // Compact Pabo / Debo status pill row
+                      Row(
+                        children: [
+                          Expanded(
+                            child: _DebtStatusPill(
+                              label: 'Pabo (To Receive)',
+                              value: Money.format(debtSummary.totalPaboPaisa),
+                              dotColor: AppColors.paboGreen,
+                              onTap: () => context.go('/lending'),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: _DebtStatusPill(
+                              label: 'Debo (To Pay)',
+                              value: Money.format(debtSummary.totalDeboPaisa),
+                              dotColor: AppColors.coralNegative,
+                              onTap: () => context.go('/lending'),
+                            ),
+                          ),
+                        ],
+                      ),
+
+                      const SizedBox(height: 14),
+
+                      // Bottom cycle spend bar clearing the right Quick Log notch
+                      Padding(
+                        padding: const EdgeInsets.only(right: _notchWidth - 6),
+                        child: ConstrainedBox(
+                          constraints: const BoxConstraints(minHeight: 38),
+                          child: budgetStatus != null
+                              ? Column(
+                                  mainAxisAlignment: MainAxisAlignment.center,
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Row(
+                                      children: [
+                                        Expanded(
+                                          child: Text(
+                                            '${Money.format(budgetStatus.spentThisCyclePaisa)} / ${Money.format(budgetStatus.plan.totalLimitPaisa)}',
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: AppTheme.textStyle(
+                                              fontSize: 11,
+                                              fontWeight: FontWeight.w600,
+                                              color:
+                                                  Colors.white.withAlpha(230),
+                                              fontFeatures:
+                                                  AppColors.tabularFigures,
+                                            ),
+                                          ),
+                                        ),
+                                        const SizedBox(width: 6),
+                                        Text(
+                                          '$pct%',
+                                          style: AppTheme.textStyle(
+                                            fontSize: 11,
+                                            fontWeight: FontWeight.w700,
+                                            color: Colors.white,
+                                            fontFeatures:
+                                                AppColors.tabularFigures,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                    const SizedBox(height: 5),
+                                    ClipRRect(
+                                      borderRadius: BorderRadius.circular(999),
+                                      child: LinearProgressIndicator(
+                                        value: barProgress,
+                                        minHeight: 5,
+                                        backgroundColor:
+                                            Colors.white.withAlpha(56),
+                                        valueColor:
+                                            const AlwaysStoppedAnimation<Color>(
+                                          AppColors.apricot,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                )
+                              : Align(
+                                  alignment: Alignment.centerLeft,
+                                  child: Text(
+                                    'Loans excluded from budget',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: AppTheme.textStyle(
+                                      fontSize: 11,
+                                      fontWeight: FontWeight.w600,
+                                      color: Colors.white.withAlpha(215),
+                                    ),
+                                  ),
+                                ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+
+              // Bottom-right Notched Obsidian Quick Log Pill Button
+              Positioned(
+                right: 0,
+                bottom: 0,
+                child: Material(
+                  color: AppColors.obsidian,
+                  borderRadius: BorderRadius.circular(999),
+                  elevation: 3,
+                  shadowColor: Colors.black.withAlpha(80),
+                  child: InkWell(
+                    key: const ValueKey<String>('hero_quick_log_btn'),
+                    borderRadius: BorderRadius.circular(999),
+                    onTap: () => showModalBottomSheet<void>(
+                      context: context,
+                      useRootNavigator: true,
+                      isScrollControlled: true,
+                      useSafeArea: true,
+                      showDragHandle: true,
+                      builder: (_) => const QuickLogSheet(),
+                    ),
+                    child: Container(
+                      width: 130,
+                      height: 44,
+                      padding: const EdgeInsets.symmetric(horizontal: 14),
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(999),
+                        border: Border.all(
+                          color: Colors.white.withAlpha(26),
+                          width: 1,
+                        ),
+                      ),
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          const Icon(
+                            Icons.bolt_rounded,
+                            size: 18,
+                            color: AppColors.apricot,
+                          ),
+                          const SizedBox(width: 6),
+                          Flexible(
+                            child: Text(
+                              'Quick Log',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: AppTheme.textStyle(
+                                fontSize: 13,
+                                fontWeight: FontWeight.w700,
+                                color: Colors.white,
+                              ),
+                            ),
                           ),
                         ],
                       ),
                     ),
                   ),
-                  Divider(height: 1, thickness: 1, color: hairline),
-                ],
-                Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 12,
-                    vertical: 8,
-                  ),
-                  child: IntrinsicHeight(
-                    child: Row(
-                      children: [
-                        Expanded(
-                          child: _InsetDebtStat(
-                            label: 'Pabo (To Receive)',
-                            value: Money.format(debtSummary.totalPaboPaisa),
-                            color: paboColor,
-                          ),
-                        ),
-                        VerticalDivider(
-                          width: 18,
-                          thickness: 1,
-                          color: hairline,
-                        ),
-                        Expanded(
-                          child: _InsetDebtStat(
-                            label: 'Debo (To Pay)',
-                            value: Money.format(debtSummary.totalDeboPaisa),
-                            color: deboColor,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
                 ),
-              ],
-            ),
-          ),
-
-          // Monthly spend pace bar inside the emerald hero
-          if (budgetStatus != null) ...[
-            const SizedBox(height: 9),
-            Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    '${Money.format(budgetStatus.spentThisCyclePaisa)} spent of ${Money.format(budgetStatus.plan.totalLimitPaisa)}',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: 11,
-                      color: Colors.white.withAlpha(225),
-                      fontFeatures: AppColors.tabularFigures,
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 8),
-                Text(
-                  '$pct% of cycle',
-                  style: TextStyle(
-                    fontSize: 11,
-                    color: Colors.white.withAlpha(225),
-                    fontWeight: FontWeight.w600,
-                    fontFeatures: AppColors.tabularFigures,
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 5),
-            ClipRRect(
-              borderRadius: BorderRadius.circular(999),
-              child: LinearProgressIndicator(
-                value: barProgress,
-                minHeight: 5,
-                backgroundColor: Colors.white.withAlpha(60),
-                valueColor: const AlwaysStoppedAnimation<Color>(Colors.white),
               ),
-            ),
-          ],
-        ],
-      ),
+            ],
+          ),
+        ),
+      ],
     );
   }
 }
@@ -337,30 +433,32 @@ class _HeroWalletPill extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final dotColor = wallet.color == AppColors.primarySeed
+        ? AppColors.apricot
+        : wallet.color;
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
       decoration: BoxDecoration(
-        color: Colors.white.withAlpha(26),
+        color: Colors.white.withAlpha(32),
         borderRadius: BorderRadius.circular(999),
+        border: Border.all(color: Colors.white.withAlpha(30)),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
           Container(
-            width: 6,
-            height: 6,
+            width: 7,
+            height: 7,
             decoration: BoxDecoration(
-              color: wallet.color == AppColors.primarySeed
-                  ? AppColors.primaryContainerLight
-                  : wallet.color,
+              color: dotColor,
               shape: BoxShape.circle,
             ),
           ),
-          const SizedBox(width: 5),
+          const SizedBox(width: 6),
           Text(
             '${wallet.name}: ${Money.format(wallet.balancePaisa)}',
-            style: const TextStyle(
-              fontSize: 11,
+            style: AppTheme.textStyle(
+              fontSize: 11.5,
               fontWeight: FontWeight.w600,
               fontFeatures: AppColors.tabularFigures,
               color: Colors.white,
@@ -372,47 +470,138 @@ class _HeroWalletPill extends StatelessWidget {
   }
 }
 
-class _InsetDebtStat extends StatelessWidget {
-  const _InsetDebtStat({
+class _DebtStatusPill extends StatelessWidget {
+  const _DebtStatusPill({
     required this.label,
     required this.value,
-    required this.color,
+    required this.dotColor,
+    required this.onTap,
   });
 
   final String label;
   final String value;
-  final Color color;
+  final Color dotColor;
+  final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          label,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: theme.textTheme.labelSmall?.copyWith(
-            color: theme.colorScheme.onSurfaceVariant,
-            fontWeight: FontWeight.w500,
+    return Material(
+      color: Colors.white.withAlpha(28),
+      borderRadius: BorderRadius.circular(18),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(18),
+        onTap: onTap,
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(18),
+            border: Border.all(color: Colors.white.withAlpha(34)),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Container(
+                    width: 7,
+                    height: 7,
+                    decoration: BoxDecoration(
+                      color: dotColor,
+                      shape: BoxShape.circle,
+                    ),
+                  ),
+                  const SizedBox(width: 5),
+                  Expanded(
+                    child: Text(
+                      label,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: AppTheme.textStyle(
+                        fontSize: 10.5,
+                        fontWeight: FontWeight.w600,
+                        color: Colors.white.withAlpha(220),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 3),
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: Alignment.centerLeft,
+                child: Text(
+                  value,
+                  style: AppTheme.textStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.w800,
+                    fontFeatures: AppColors.tabularFigures,
+                    color: Colors.white,
+                  ),
+                ),
+              ),
+            ],
           ),
         ),
-        const SizedBox(height: 1),
-        FittedBox(
-          fit: BoxFit.scaleDown,
-          alignment: Alignment.centerLeft,
-          child: Text(
-            value,
-            style: TextStyle(
-              fontSize: 16,
-              fontWeight: FontWeight.w800,
-              fontFeatures: AppColors.tabularFigures,
-              color: color,
-            ),
-          ),
-        ),
-      ],
+      ),
     );
+  }
+}
+
+/// Clips a smooth concave pocket out of the bottom-right corner so the
+/// obsidian `Quick Log` pill button nests directly into the indigo card.
+class _BottomRightNotchedCardClipper extends CustomClipper<Path> {
+  const _BottomRightNotchedCardClipper({
+    required this.cornerRadius,
+    required this.notchWidth,
+    required this.notchHeight,
+  });
+
+  final double cornerRadius;
+  final double notchWidth;
+  final double notchHeight;
+
+  @override
+  Path getClip(Size size) {
+    final w = size.width;
+    final h = size.height;
+    final r = math.min(cornerRadius, math.min(w, h) / 2);
+    final nw = math.min(notchWidth, math.max(0.0, w - r - 24));
+    final nh = math.min(notchHeight, math.max(0.0, h - r - 24));
+
+    if (nw <= 24 || nh <= 24) {
+      return Path()
+        ..addRRect(
+          RRect.fromRectAndRadius(
+            Offset.zero & size,
+            Radius.circular(r),
+          ),
+        );
+    }
+
+    const outerFillet = 16.0;
+    const innerFillet = 22.0;
+
+    return Path()
+      ..moveTo(r, 0)
+      ..lineTo(w - r, 0)
+      ..quadraticBezierTo(w, 0, w, r)
+      ..lineTo(w, h - nh - outerFillet)
+      ..quadraticBezierTo(w, h - nh, w - outerFillet, h - nh)
+      ..lineTo(w - nw + innerFillet, h - nh)
+      ..quadraticBezierTo(w - nw, h - nh, w - nw, h - nh + innerFillet)
+      ..lineTo(w - nw, h - outerFillet)
+      ..quadraticBezierTo(w - nw, h, w - nw - outerFillet, h)
+      ..lineTo(r, h)
+      ..quadraticBezierTo(0, h, 0, h - r)
+      ..lineTo(0, r)
+      ..quadraticBezierTo(0, 0, r, 0)
+      ..close();
+  }
+
+  @override
+  bool shouldReclip(covariant _BottomRightNotchedCardClipper oldClipper) {
+    return cornerRadius != oldClipper.cornerRadius ||
+        notchWidth != oldClipper.notchWidth ||
+        notchHeight != oldClipper.notchHeight;
   }
 }

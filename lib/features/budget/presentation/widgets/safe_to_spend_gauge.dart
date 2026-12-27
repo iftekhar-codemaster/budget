@@ -3,11 +3,13 @@ import 'dart:math' as math;
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../core/theme/app_colors.dart';
+import '../../../../core/theme/app_theme.dart';
 import '../../../../core/utils/money.dart';
 import '../../../../domain/services/ledger_calculator.dart';
 
-/// Zero-dependency CustomPainter circular/arc gauge displaying today's
-/// Safe-to-Spend allowance, today's spending status, and cycle remaining days.
+/// Cycle Progress & Daily Safe-to-Spend Gauge card styled in R1 tokens
+/// (`#FFFFFF` `24px` surface in Light / `#1C1E26` in Dark, tabular numerals,
+/// capsule cycle progress bar, and `'Over daily pace'` alert pill).
 class SafeToSpendGauge extends StatelessWidget {
   const SafeToSpendGauge({
     super.key,
@@ -20,9 +22,13 @@ class SafeToSpendGauge extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final brightness = theme.brightness;
+    final isDark = brightness == Brightness.dark;
     final paboColor = AppColors.paboFor(brightness);
     final deboColor = AppColors.deboFor(brightness);
     final warningColor = AppColors.warningFor(brightness);
+    final hairline = AppColors.hairlineFor(brightness);
+    final trackColor = AppColors.surfaceContainerFor(brightness);
+
     final isOverBudget = status.isOverBudget;
     final isDailyOverspent =
         status.spentTodayPaisa > status.safeToSpendTodayPaisa;
@@ -31,7 +37,7 @@ class SafeToSpendGauge extends StatelessWidget {
     if (isOverBudget) {
       gaugeColor = deboColor;
     } else if (isDailyOverspent || status.progressRatio >= 0.85) {
-      gaugeColor = warningColor;
+      gaugeColor = AppColors.apricot;
     } else {
       gaugeColor = paboColor;
     }
@@ -39,158 +45,218 @@ class SafeToSpendGauge extends StatelessWidget {
     final Color safeTodayColor = isOverBudget ? deboColor : paboColor;
 
     final Color? spentTodayHighlight = isDailyOverspent
-        ? (isOverBudget ? deboColor : warningColor)
+        ? (isOverBudget ? AppColors.deboCoral : AppColors.warningAmber)
         : null;
 
     final usedPercent = (status.progressRatio * 100).clamp(0, 999).round();
 
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(20),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Center(
-              child: SizedBox(
-                width: 220,
-                height: 170,
-                child: CustomPaint(
-                  painter: _SafeToSpendArcPainter(
-                    progress: status.progressRatio.clamp(0.0, 1.0),
-                    activeColor: gaugeColor,
-                    trackColor: theme.colorScheme.outlineVariant.withAlpha(80),
+    return Container(
+      decoration: BoxDecoration(
+        color: isDark ? AppColors.darkCard : AppColors.lightSurface,
+        borderRadius: BorderRadius.circular(24),
+        border: Border.all(color: hairline, width: 1),
+        boxShadow: isDark ? null : AppColors.lightCardShadow,
+      ),
+      padding: const EdgeInsets.all(18),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  'Cycle Progress & Safe Pace',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: AppTheme.textStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.w800,
+                    color: theme.colorScheme.onSurface,
+                    letterSpacing: -0.25,
                   ),
-                  child: Align(
-                    alignment: const Alignment(0, 0.15),
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 28),
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Text(
-                            'Safe Today',
-                            style: theme.textTheme.labelMedium?.copyWith(
-                              color: theme.colorScheme.onSurfaceVariant,
-                              fontWeight: FontWeight.w600,
+                ),
+              ),
+              const SizedBox(width: 8),
+              Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 4,
+                ),
+                decoration: BoxDecoration(
+                  color: isOverBudget
+                      ? AppColors.coralSoft
+                      : (isDailyOverspent
+                          ? AppColors.apricotSoft
+                          : AppColors.mintSoft),
+                  borderRadius: BorderRadius.circular(999),
+                ),
+                child: Text(
+                  isOverBudget
+                      ? 'Over Monthly Cap'
+                      : '$usedPercent% of cycle used',
+                  style: AppTheme.textStyle(
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.w700,
+                    color: isOverBudget
+                        ? AppColors.coralNegative
+                        : (isDailyOverspent
+                            ? AppColors.apricotInk
+                            : AppColors.mintPositive),
+                    fontFeatures: AppColors.tabularFigures,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Center(
+            child: SizedBox(
+              width: 210,
+              height: 142,
+              child: CustomPaint(
+                painter: _SafeToSpendArcPainter(
+                  progress: status.progressRatio.clamp(0.0, 1.0),
+                  activeColor: gaugeColor,
+                  trackColor: trackColor,
+                ),
+                child: Align(
+                  alignment: const Alignment(0, 0.05),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 28),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          'Safe Today',
+                          style: AppTheme.textStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                            color: theme.colorScheme.onSurfaceVariant,
+                          ),
+                        ),
+                        const SizedBox(height: 4),
+                        FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Text(
+                            Money.format(status.safeToSpendTodayPaisa),
+                            style: AppTheme.textStyle(
+                              fontSize: 28,
+                              fontWeight: FontWeight.w800,
+                              letterSpacing: -0.6,
+                              fontFeatures: AppColors.tabularFigures,
+                              color: safeTodayColor,
                             ),
                           ),
-                          const SizedBox(height: 4),
-                          FittedBox(
-                            fit: BoxFit.scaleDown,
-                            child: Text(
-                              Money.format(status.safeToSpendTodayPaisa),
-                              style: theme.textTheme.headlineMedium?.copyWith(
-                                fontWeight: FontWeight.w800,
-                                fontFeatures: const [
-                                  FontFeature.tabularFigures(),
-                                ],
-                                color: safeTodayColor,
-                              ),
-                            ),
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          isOverBudget
+                              ? 'Pause non-essential spends'
+                              : 'Per-day allowance',
+                          style: AppTheme.textStyle(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w600,
+                            color: theme.colorScheme.onSurfaceVariant,
                           ),
-                          const SizedBox(height: 4),
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 10,
-                              vertical: 3,
-                            ),
-                            decoration: BoxDecoration(
-                              color: gaugeColor.withAlpha(28),
-                              borderRadius: BorderRadius.circular(999),
-                            ),
-                            child: Text(
-                              isOverBudget
-                                  ? 'Over Monthly Cap'
-                                  : '$usedPercent% of cycle used',
-                              style: theme.textTheme.labelSmall?.copyWith(
-                                color: gaugeColor,
-                                fontWeight: FontWeight.w700,
-                                fontFeatures: const [
-                                  FontFeature.tabularFigures(),
-                                ],
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
+                        ),
+                      ],
                     ),
                   ),
                 ),
               ),
             ),
-            const SizedBox(height: 12),
-            Row(
-              children: [
-                Expanded(
-                  child: _GaugeMetricTile(
-                    label: 'Spent Today',
-                    value: Money.format(status.spentTodayPaisa),
-                    highlightColor: spentTodayHighlight,
-                    badgeText: isDailyOverspent ? 'Over daily pace' : null,
-                  ),
+          ),
+          const SizedBox(height: 10),
+          Row(
+            children: [
+              Expanded(
+                child: _GaugeMetricTile(
+                  label: 'Spent Today',
+                  value: Money.format(status.spentTodayPaisa),
+                  highlightColor: spentTodayHighlight,
+                  valueColor: isDailyOverspent
+                      ? (isOverBudget ? deboColor : warningColor)
+                      : null,
+                  badgeText: isDailyOverspent ? 'Over daily pace' : null,
                 ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: _GaugeMetricTile(
-                    label: 'Remaining Cycle Allowance',
-                    value: Money.format(status.remainingBudgetPaisa),
-                    valueColor: isOverBudget
-                        ? AppColors.deboCoral
-                        : AppColors.paboGreen,
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 10),
-            Row(
-              children: [
-                Expanded(
-                  child: _GaugeMetricTile(
-                    label: 'Remaining Days',
-                    value:
-                        '${status.remainingDaysInCycle} ${status.remainingDaysInCycle == 1 ? 'day' : 'days'}',
-                  ),
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: _GaugeMetricTile(
-                    label: 'Cycle Target',
-                    value: Money.format(status.plan.totalLimitPaisa),
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 12),
-            Wrap(
-              spacing: 12,
-              runSpacing: 6,
-              alignment: WrapAlignment.spaceBetween,
-              children: [
-                Text(
-                  'Spent: ${Money.format(status.spentThisCyclePaisa)}',
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    fontWeight: FontWeight.w600,
-                    fontFeatures: const [FontFeature.tabularFigures()],
-                  ),
-                ),
-                Text(
-                  'Target: ${Money.format(status.plan.totalLimitPaisa)}',
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    fontWeight: FontWeight.w600,
-                    fontFeatures: const [FontFeature.tabularFigures()],
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 6),
-            Text(
-              'Note: Loans (Pabo/Debo) never inflate your personal spending!',
-              style: theme.textTheme.bodySmall?.copyWith(
-                color: theme.colorScheme.onSurfaceVariant,
               ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: _GaugeMetricTile(
+                  label: 'Remaining Cycle Allowance',
+                  value: Money.format(status.remainingBudgetPaisa),
+                  valueColor: isOverBudget ? deboColor : paboColor,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          Row(
+            children: [
+              Expanded(
+                child: _GaugeMetricTile(
+                  label: 'Remaining Days',
+                  value:
+                      '${status.remainingDaysInCycle} ${status.remainingDaysInCycle == 1 ? 'day' : 'days'}',
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: _GaugeMetricTile(
+                  label: 'Cycle Target',
+                  value: Money.format(status.plan.totalLimitPaisa),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 14),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Flexible(
+                child: Text(
+                  'Spent: ${Money.format(status.spentThisCyclePaisa)}',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: AppTheme.textStyle(
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w700,
+                    color: theme.colorScheme.onSurface,
+                    fontFeatures: AppColors.tabularFigures,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Flexible(
+                child: Text(
+                  'Target: ${Money.format(status.plan.totalLimitPaisa)}',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: AppTheme.textStyle(
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w700,
+                    color: theme.colorScheme.onSurfaceVariant,
+                    fontFeatures: AppColors.tabularFigures,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(999),
+            child: LinearProgressIndicator(
+              value: status.progressRatio.clamp(0.0, 1.0),
+              minHeight: 8,
+              color: isOverBudget
+                  ? AppColors.coralNegative
+                  : (isDailyOverspent
+                      ? AppColors.apricot
+                      : AppColors.indigoStart),
+              backgroundColor: trackColor,
             ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }
@@ -214,22 +280,21 @@ class _GaugeMetricTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final isDark = theme.brightness == Brightness.dark;
-    final effectiveValueColor = highlightColor ?? valueColor;
+    final brightness = theme.brightness;
+    final isDark = brightness == Brightness.dark;
+    final effectiveValueColor = valueColor ?? highlightColor;
 
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
       decoration: BoxDecoration(
         color: highlightColor != null
             ? highlightColor!.withAlpha(isDark ? 24 : 20)
-            : theme.colorScheme.surfaceContainerHighest.withAlpha(
-                isDark ? 90 : 120,
-              ),
-        borderRadius: BorderRadius.circular(14),
+            : AppColors.surfaceContainerFor(brightness),
+        borderRadius: BorderRadius.circular(16),
         border: Border.all(
           color: highlightColor != null
-              ? highlightColor!.withAlpha(140)
-              : theme.colorScheme.outlineVariant.withAlpha(isDark ? 40 : 90),
+              ? highlightColor!.withAlpha(160)
+              : AppColors.hairlineFor(brightness),
         ),
       ),
       child: Column(
@@ -239,7 +304,9 @@ class _GaugeMetricTile extends StatelessWidget {
             label,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: theme.textTheme.labelSmall?.copyWith(
+            style: AppTheme.textStyle(
+              fontSize: 11,
+              fontWeight: FontWeight.w600,
               color: theme.colorScheme.onSurfaceVariant,
             ),
           ),
@@ -249,20 +316,29 @@ class _GaugeMetricTile extends StatelessWidget {
             alignment: Alignment.centerLeft,
             child: Text(
               value,
-              style: theme.textTheme.titleMedium?.copyWith(
+              style: AppTheme.textStyle(
+                fontSize: 16,
                 fontWeight: FontWeight.w800,
-                fontFeatures: const [FontFeature.tabularFigures()],
-                color: effectiveValueColor,
+                fontFeatures: AppColors.tabularFigures,
+                color: effectiveValueColor ?? theme.colorScheme.onSurface,
               ),
             ),
           ),
           if (badgeText != null) ...[
-            const SizedBox(height: 2),
-            Text(
-              badgeText!,
-              style: theme.textTheme.labelSmall?.copyWith(
-                color: highlightColor,
-                fontWeight: FontWeight.w700,
+            const SizedBox(height: 5),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+              decoration: BoxDecoration(
+                color: AppColors.obsidian,
+                borderRadius: BorderRadius.circular(999),
+              ),
+              child: Text(
+                badgeText!,
+                style: AppTheme.textStyle(
+                  fontSize: 10.5,
+                  color: highlightColor ?? AppColors.warningAmber,
+                  fontWeight: FontWeight.w700,
+                ),
               ),
             ),
           ],
@@ -288,7 +364,7 @@ class _SafeToSpendArcPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    final strokeWidth = 14.0;
+    const strokeWidth = 14.0;
     final radius = math.min(size.width, size.height) / 2 - strokeWidth;
     final center = Offset(size.width / 2, size.height * 0.56);
     final rect = Rect.fromCircle(center: center, radius: radius);
@@ -311,7 +387,6 @@ class _SafeToSpendArcPainter extends CustomPainter {
 
       canvas.drawArc(rect, _startAngle, activeSweep, false, activePaint);
 
-      // Draw a crisp knob indicator at the tip of the active arc.
       final tipAngle = _startAngle + activeSweep;
       final tipCenter = Offset(
         center.dx + radius * math.cos(tipAngle),

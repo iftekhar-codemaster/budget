@@ -1,17 +1,24 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../core/constants/quick_presets.dart';
 import '../../../../core/theme/app_colors.dart';
+import '../../../../core/theme/app_theme.dart';
 import '../../../../core/utils/money.dart';
+import '../../../../core/widgets/app_toast.dart';
 import '../../../../data/providers/repository_providers.dart';
 import '../../../../domain/enums/ledger_enums.dart';
 import '../../../../domain/models/contact_person.dart';
 import '../../../../domain/models/wallet.dart';
 
-/// Sub-3-second 2-tap roommate micro-lending card styled in calm Material You
-/// surfaces: flat segmented wallet toggle, clean preset pills, circular
-/// roommate quick-tap targets, and 4-second UNDO SnackBar.
+/// R2 2-Tap Instant Lend Card:
+/// - `#FFFFFF` `24px` card (`1px` `#E6E8EF` border in light mode)
+/// - `'2-Tap Instant Lend'` header + wallet selector pill (`Hand Cash` / `bKash` / active wallets)
+/// - 4 quick-amount preset pill chips (`৳20`, `৳40`, `৳50`, `৳100`; active `#141519` fill)
+/// - Horizontal pinned-roommate avatar strip with synced mint / local apricot status dot
+/// - 1 tap records loan (`countsTowardBudget: false`) and shows `AppToast` with `'UNDO'`
 class TwoTapRoommateBar extends ConsumerStatefulWidget {
   const TwoTapRoommateBar({super.key});
 
@@ -20,7 +27,7 @@ class TwoTapRoommateBar extends ConsumerStatefulWidget {
 }
 
 class _TwoTapRoommateBarState extends ConsumerState<TwoTapRoommateBar> {
-  int _selectedPaisa = QuickPresets.microAmountsPaisa[3]; // Default ৳50
+  int _selectedPaisa = QuickPresets.instantLendPresetsPaisa[2]; // Default ৳50
   String _selectedWalletId = 'wallet_cash';
   bool _isSubmitting = false;
 
@@ -39,202 +46,149 @@ class _TwoTapRoommateBarState extends ConsumerState<TwoTapRoommateBar> {
     final cashId = cashWallet?.id ?? 'wallet_cash';
     final bkashId = bkashWallet?.id ?? 'wallet_bkash';
 
-    if (_selectedWalletId != cashId && _selectedWalletId != bkashId) {
-      _selectedWalletId = cashId;
+    final hasSelected = wallets.any((w) => w.id == _selectedWalletId);
+    if (!hasSelected &&
+        _selectedWalletId != cashId &&
+        _selectedWalletId != bkashId) {
+      _selectedWalletId = wallets.isNotEmpty ? wallets.first.id : cashId;
     }
+
+    final extraWallets = wallets
+        .where((w) => w.id != cashId && w.id != bkashId)
+        .toList();
+    final selectedExtraWallet =
+        extraWallets.where((w) => w.id == _selectedWalletId).firstOrNull;
 
     final theme = Theme.of(context);
     final brightness = theme.brightness;
+    final isDark = brightness == Brightness.dark;
+    final surface = isDark ? AppColors.darkCard : AppColors.lightSurface;
+    final hairline = AppColors.hairlineFor(brightness);
     final surfaceContainer = AppColors.surfaceContainerFor(brightness);
     final primaryContainer = AppColors.primaryContainerFor(brightness);
     final onPrimaryContainer = AppColors.onPrimaryContainerFor(brightness);
 
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
+    return Container(
+      decoration: BoxDecoration(
+        color: surface,
+        borderRadius: BorderRadius.circular(24),
+        border: Border.all(color: hairline, width: 1),
+        boxShadow: isDark ? null : AppColors.lightCardShadow,
+      ),
+      padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          // Header + Wallet Selector Pill
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  '2-Tap Instant Lend',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: AppTheme.textStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w700,
+                    letterSpacing: -0.2,
+                    color: theme.colorScheme.onSurface,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Flexible(
+                child: _WalletQuickSelector(
+                  cashLabel: cashWallet?.name ?? 'Hand Cash',
+                  bkashLabel: bkashWallet?.name ?? 'bKash',
+                  selectedWalletId: _selectedWalletId,
+                  cashId: cashId,
+                  bkashId: bkashId,
+                  extraWallets: extraWallets,
+                  selectedExtraWallet: selectedExtraWallet,
+                  onSelectWallet: (walletId) =>
+                      setState(() => _selectedWalletId = walletId),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+
+          // 4 Quick-Amount Preset Pill Chips (৳20, ৳40, ৳50, ৳100)
+          Row(
+            children: [
+              for (var i = 0;
+                  i < QuickPresets.instantLendPresetsPaisa.length;
+                  i++) ...[
+                if (i > 0) const SizedBox(width: 8),
                 Expanded(
-                  child: Text(
-                    '2-Tap Instant Lend',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: theme.textTheme.titleSmall?.copyWith(
-                      fontWeight: FontWeight.w700,
+                  child: _AmountPresetPill(
+                    amountPaisa: QuickPresets.instantLendPresetsPaisa[i],
+                    isSelected:
+                        _selectedPaisa == QuickPresets.instantLendPresetsPaisa[i],
+                    onTap: () => setState(
+                      () => _selectedPaisa =
+                          QuickPresets.instantLendPresetsPaisa[i],
                     ),
                   ),
                 ),
-                const SizedBox(width: 8),
-                Flexible(
-                  child: _WalletQuickToggle(
-                    cashLabel: cashWallet?.name ?? 'Hand Cash',
-                    bkashLabel: bkashWallet?.name ?? 'bKash',
-                    isCashSelected: _selectedWalletId == cashId,
-                    onSelectCash: () =>
-                        setState(() => _selectedWalletId = cashId),
-                    onSelectBkash: () =>
-                        setState(() => _selectedWalletId = bkashId),
-                  ),
-                ),
               ],
-            ),
-            const SizedBox(height: 8),
+            ],
+          ),
+          const SizedBox(height: 12),
+
+          // Horizontal Pinned-Roommate Avatar Strip
+          if (pinnedContacts.isEmpty)
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: surfaceContainer,
+                borderRadius: BorderRadius.circular(18),
+              ),
+              child: Text(
+                'Pin roommates in Khata to enable 2-tap instant lending.',
+                style: AppTheme.textStyle(
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w500,
+                  color: theme.colorScheme.onSurfaceVariant,
+                ),
+              ),
+            )
+          else
             SingleChildScrollView(
               scrollDirection: Axis.horizontal,
               child: Row(
                 children: [
-                  for (var i = 0;
-                      i < QuickPresets.microAmountsPaisa.length;
-                      i++) ...[
-                    if (i > 0) const SizedBox(width: 6),
-                    Builder(
-                      builder: (context) {
-                        final preset = QuickPresets.microAmountsPaisa[i];
-                        final isSelected = _selectedPaisa == preset;
-                        return InkWell(
-                          borderRadius: BorderRadius.circular(999),
-                          onTap: () => setState(() => _selectedPaisa = preset),
-                          child: AnimatedContainer(
-                            duration: const Duration(milliseconds: 140),
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 11,
-                              vertical: 5,
-                            ),
-                            decoration: BoxDecoration(
-                              color: isSelected
-                                  ? AppColors.primarySeed
-                                  : surfaceContainer,
-                              borderRadius: BorderRadius.circular(999),
-                            ),
-                            child: Text(
-                              Money.format(preset),
-                              style: TextStyle(
-                                fontSize: 12,
-                                fontWeight: isSelected
-                                    ? FontWeight.w700
-                                    : FontWeight.w500,
-                                fontFeatures: AppColors.tabularFigures,
-                                color: isSelected
-                                    ? Colors.white
-                                    : theme.colorScheme.onSurface,
-                              ),
-                            ),
-                          ),
-                        );
-                      },
+                  for (var i = 0; i < pinnedContacts.length; i++) ...[
+                    if (i > 0) const SizedBox(width: 8),
+                    _RoommateQuickChip(
+                      contact: pinnedContacts[i],
+                      selectedPaisa: _selectedPaisa,
+                      avatarBg: primaryContainer,
+                      avatarFg: onPrimaryContainer,
+                      cardBg: surfaceContainer,
+                      hairline: hairline,
+                      enabled: !_isSubmitting,
+                      onTap: () => _handleQuickLend(
+                        context: context,
+                        uid: uid,
+                        friend: pinnedContacts[i],
+                      ),
                     ),
                   ],
                 ],
               ),
             ),
-            const SizedBox(height: 10),
-            if (pinnedContacts.isEmpty)
-              Container(
-                width: double.infinity,
-                padding: const EdgeInsets.all(10),
-                decoration: BoxDecoration(
-                  color: surfaceContainer,
-                  borderRadius: BorderRadius.circular(14),
-                ),
-                child: Text(
-                  'Pin roommates in Khata to enable 2-tap instant lending.',
-                  style: theme.textTheme.bodySmall,
-                ),
-              )
-            else
-              SingleChildScrollView(
-                scrollDirection: Axis.horizontal,
-                child: Row(
-                  children: [
-                    for (var i = 0; i < pinnedContacts.length; i++) ...[
-                      if (i > 0) const SizedBox(width: 8),
-                      Builder(
-                        builder: (context) {
-                          final friend = pinnedContacts[i];
-                          return InkWell(
-                            borderRadius: BorderRadius.circular(16),
-                            onTap: _isSubmitting
-                                ? null
-                                : () => _handleQuickLend(
-                                      context: context,
-                                      uid: uid,
-                                      friend: friend,
-                                    ),
-                            child: Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 10,
-                                vertical: 7,
-                              ),
-                              decoration: BoxDecoration(
-                                color: surfaceContainer,
-                                borderRadius: BorderRadius.circular(16),
-                              ),
-                              child: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Container(
-                                    width: 30,
-                                    height: 30,
-                                    decoration: BoxDecoration(
-                                      color: primaryContainer,
-                                      shape: BoxShape.circle,
-                                    ),
-                                    alignment: Alignment.center,
-                                    child: Text(
-                                      friend.initials,
-                                      style: TextStyle(
-                                        fontSize: 11,
-                                        fontWeight: FontWeight.w800,
-                                        color: onPrimaryContainer,
-                                      ),
-                                    ),
-                                  ),
-                                  const SizedBox(width: 8),
-                                  Column(
-                                    mainAxisSize: MainAxisSize.min,
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                    children: [
-                                      Text(
-                                        friend.displayName,
-                                        style: const TextStyle(
-                                          fontSize: 12.5,
-                                          fontWeight: FontWeight.w700,
-                                        ),
-                                      ),
-                                      Text(
-                                        'Lent ${Money.format(_selectedPaisa)}',
-                                        style: theme.textTheme.labelSmall
-                                            ?.copyWith(
-                                              fontSize: 10.5,
-                                              fontFeatures:
-                                                  AppColors.tabularFigures,
-                                              color: theme.colorScheme
-                                                  .onSurfaceVariant,
-                                            ),
-                                      ),
-                                    ],
-                                  ),
-                                ],
-                              ),
-                            ),
-                          );
-                        },
-                      ),
-                    ],
-                  ],
-                ),
-              ),
-          ],
-        ),
+        ],
       ),
     );
   }
 
-  Wallet? _findWallet(List<Wallet> wallets, WalletType type, String fallbackId) {
+  Wallet? _findWallet(
+    List<Wallet> wallets,
+    WalletType type,
+    String fallbackId,
+  ) {
     for (final w in wallets) {
       if (w.type == type) return w;
     }
@@ -262,24 +216,18 @@ class _TwoTapRoommateBarState extends ConsumerState<TwoTapRoommateBar> {
         note: 'Quick hostel micro-loan',
       );
       if (!context.mounted) return;
-      final messenger = ScaffoldMessenger.of(context);
-      messenger.hideCurrentSnackBar();
-      messenger.showSnackBar(
-        SnackBar(
-          duration: const Duration(seconds: 4),
-          content: Text(
-            'Lent ${Money.format(amount)} to ${friend.displayName}',
-          ),
-          action: SnackBarAction(
-            label: 'UNDO',
-            onPressed: () {
-              loanRepo.softDeleteEntry(
-                currentUid: uid,
-                entry: created,
-              );
-            },
-          ),
-        ),
+      AppToast.show(
+        context,
+        message: 'Lent ${Money.format(amount)} to ${friend.displayName}',
+        undoLabel: 'UNDO',
+        onUndo: () {
+          unawaited(
+            loanRepo.softDeleteEntry(
+              currentUid: uid,
+              entry: created,
+            ),
+          );
+        },
       );
     } finally {
       if (mounted) {
@@ -289,20 +237,186 @@ class _TwoTapRoommateBarState extends ConsumerState<TwoTapRoommateBar> {
   }
 }
 
-class _WalletQuickToggle extends StatelessWidget {
-  const _WalletQuickToggle({
+class _AmountPresetPill extends StatelessWidget {
+  const _AmountPresetPill({
+    required this.amountPaisa,
+    required this.isSelected,
+    required this.onTap,
+  });
+
+  final int amountPaisa;
+  final bool isSelected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final brightness = theme.brightness;
+    final isDark = brightness == Brightness.dark;
+    final activeBg = isDark ? AppColors.indigoStart : AppColors.obsidian;
+    final inactiveBg = AppColors.surfaceContainerFor(brightness);
+
+    return Material(
+      color: isSelected ? activeBg : inactiveBg,
+      borderRadius: BorderRadius.circular(999),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(999),
+        onTap: onTap,
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 7),
+          alignment: Alignment.center,
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text(
+              Money.format(amountPaisa),
+              style: AppTheme.textStyle(
+                fontSize: 12.5,
+                fontWeight: isSelected ? FontWeight.w700 : FontWeight.w600,
+                fontFeatures: AppColors.tabularFigures,
+                color: isSelected ? Colors.white : theme.colorScheme.onSurface,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _RoommateQuickChip extends StatelessWidget {
+  const _RoommateQuickChip({
+    required this.contact,
+    required this.selectedPaisa,
+    required this.avatarBg,
+    required this.avatarFg,
+    required this.cardBg,
+    required this.hairline,
+    required this.enabled,
+    required this.onTap,
+  });
+
+  final ContactPerson contact;
+  final int selectedPaisa;
+  final Color avatarBg;
+  final Color avatarFg;
+  final Color cardBg;
+  final Color hairline;
+  final bool enabled;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final statusDotColor =
+        contact.isSyncedAppUser ? AppColors.paboGreen : AppColors.apricot;
+
+    return Material(
+      color: cardBg,
+      borderRadius: BorderRadius.circular(18),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(18),
+        onTap: enabled ? onTap : null,
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(18),
+            border: Border.all(color: hairline),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Stack(
+                clipBehavior: Clip.none,
+                children: [
+                  Container(
+                    width: 36,
+                    height: 36,
+                    decoration: BoxDecoration(
+                      color: avatarBg,
+                      shape: BoxShape.circle,
+                    ),
+                    alignment: Alignment.center,
+                    child: Text(
+                      contact.initials,
+                      style: AppTheme.textStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w800,
+                        color: avatarFg,
+                      ),
+                    ),
+                  ),
+                  Positioned(
+                    right: -1,
+                    bottom: -1,
+                    child: Container(
+                      width: 11,
+                      height: 11,
+                      decoration: BoxDecoration(
+                        color: statusDotColor,
+                        shape: BoxShape.circle,
+                        border: Border.all(
+                          color: cardBg,
+                          width: 2,
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(width: 9),
+              Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    contact.displayName,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: AppTheme.textStyle(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w700,
+                      color: theme.colorScheme.onSurface,
+                    ),
+                  ),
+                  Text(
+                    'Lent ${Money.format(selectedPaisa)}',
+                    style: AppTheme.textStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w600,
+                      fontFeatures: AppColors.tabularFigures,
+                      color: theme.colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _WalletQuickSelector extends StatelessWidget {
+  const _WalletQuickSelector({
     required this.cashLabel,
     required this.bkashLabel,
-    required this.isCashSelected,
-    required this.onSelectCash,
-    required this.onSelectBkash,
+    required this.selectedWalletId,
+    required this.cashId,
+    required this.bkashId,
+    required this.extraWallets,
+    required this.selectedExtraWallet,
+    required this.onSelectWallet,
   });
 
   final String cashLabel;
   final String bkashLabel;
-  final bool isCashSelected;
-  final VoidCallback onSelectCash;
-  final VoidCallback onSelectBkash;
+  final String selectedWalletId;
+  final String cashId;
+  final String bkashId;
+  final List<Wallet> extraWallets;
+  final Wallet? selectedExtraWallet;
+  final ValueChanged<String> onSelectWallet;
 
   @override
   Widget build(BuildContext context) {
@@ -319,18 +433,87 @@ class _WalletQuickToggle extends StatelessWidget {
           Flexible(
             child: _TogglePill(
               label: cashLabel,
-              selected: isCashSelected,
-              onTap: onSelectCash,
+              selected: selectedWalletId == cashId,
+              onTap: () => onSelectWallet(cashId),
             ),
           ),
           const SizedBox(width: 2),
           Flexible(
             child: _TogglePill(
               label: bkashLabel,
-              selected: !isCashSelected,
-              onTap: onSelectBkash,
+              selected: selectedWalletId == bkashId,
+              onTap: () => onSelectWallet(bkashId),
             ),
           ),
+          if (extraWallets.isNotEmpty) ...[
+            const SizedBox(width: 2),
+            PopupMenuButton<String>(
+              tooltip: 'More wallets',
+              padding: EdgeInsets.zero,
+              constraints: const BoxConstraints(minWidth: 26, minHeight: 26),
+              onSelected: onSelectWallet,
+              itemBuilder: (context) => [
+                for (final w in extraWallets)
+                  PopupMenuItem<String>(
+                    value: w.id,
+                    child: Row(
+                      children: [
+                        Icon(w.type.icon, size: 16, color: w.color),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            '${w.name} (${Money.format(w.balancePaisa)})',
+                            style: const TextStyle(
+                              fontFeatures: AppColors.tabularFigures,
+                            ),
+                          ),
+                        ),
+                        if (w.id == selectedWalletId)
+                          const Icon(Icons.check_rounded, size: 16),
+                      ],
+                    ),
+                  ),
+              ],
+              child: AnimatedContainer(
+                duration: const Duration(milliseconds: 140),
+                padding: EdgeInsets.symmetric(
+                  horizontal: selectedExtraWallet != null ? 8 : 5,
+                  vertical: 4,
+                ),
+                decoration: BoxDecoration(
+                  color: selectedExtraWallet != null
+                      ? (brightness == Brightness.dark
+                          ? AppColors.indigoStart
+                          : AppColors.obsidian)
+                      : Colors.transparent,
+                  borderRadius: BorderRadius.circular(999),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (selectedExtraWallet != null) ...[
+                      Text(
+                        selectedExtraWallet!.name,
+                        style: AppTheme.textStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w700,
+                          color: Colors.white,
+                        ),
+                      ),
+                      const SizedBox(width: 2),
+                    ],
+                    Icon(
+                      Icons.keyboard_arrow_down_rounded,
+                      size: 15,
+                      color: selectedExtraWallet != null
+                          ? Colors.white
+                          : Theme.of(context).colorScheme.onSurfaceVariant,
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ],
         ],
       ),
     );
@@ -360,7 +543,7 @@ class _TogglePill extends StatelessWidget {
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
         decoration: BoxDecoration(
           color: selected
-              ? (isDark ? AppColors.darkCard : AppColors.lightSurface)
+              ? (isDark ? AppColors.indigoStart : AppColors.obsidian)
               : Colors.transparent,
           borderRadius: BorderRadius.circular(999),
         ),
@@ -368,11 +551,11 @@ class _TogglePill extends StatelessWidget {
           label,
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
-          style: TextStyle(
+          style: AppTheme.textStyle(
             fontSize: 11,
-            fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+            fontWeight: selected ? FontWeight.w700 : FontWeight.w600,
             color: selected
-                ? theme.colorScheme.onSurface
+                ? Colors.white
                 : theme.colorScheme.onSurfaceVariant,
           ),
         ),

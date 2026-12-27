@@ -3,12 +3,14 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../core/constants/quick_presets.dart';
 import '../../../../core/theme/app_colors.dart';
+import '../../../../core/theme/app_theme.dart';
 import '../../../../core/utils/money.dart';
+import '../../../../core/widgets/app_toast.dart';
 import '../../../../data/providers/repository_providers.dart';
 import '../../../../domain/enums/ledger_enums.dart';
 import '../../../../domain/models/wallet.dart';
 
-/// Smart Cash-Out & Wallet-to-Wallet Transfer Bottom Sheet.
+/// Smart Cash-Out & Wallet-to-Wallet Transfer Bottom Sheet (`R1`/`R4` styled).
 ///
 /// Supports transferring between ANY two distinct wallets, auto-suggests
 /// bKash (`1.85%`) and Nagad (`1.25%`) Cash-Out fees when moving to `Hand Cash`,
@@ -158,7 +160,12 @@ class _WalletTransferSheetState extends ConsumerState<WalletTransferSheet> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final isDark = theme.brightness == Brightness.dark;
+    final brightness = theme.brightness;
+    final isDark = brightness == Brightness.dark;
+    final paboColor = AppColors.paboFor(brightness);
+    final deboColor = AppColors.deboFor(brightness);
+    final warningColor = AppColors.warningFor(brightness);
+
     final allWallets = switch (ref.watch(walletsStreamProvider)) {
       AsyncData(:final value) => value,
       _ => const <Wallet>[],
@@ -202,373 +209,409 @@ class _WalletTransferSheetState extends ConsumerState<WalletTransferSheet> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                    const Icon(
-                      Icons.currency_exchange_rounded,
-                      color: AppColors.accentTeal,
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: Text(
-                        'Cash-Out & Wallet Transfer',
-                        style: theme.textTheme.titleLarge?.copyWith(
-                          fontWeight: FontWeight.w800,
-                        ),
-                      ),
-                    ),
-                    if (suggestedRate > 0) ...[
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 8,
-                          vertical: 4,
-                        ),
-                        decoration: BoxDecoration(
-                          color: AppColors.warningAmber.withAlpha(
-                            isDark ? 36 : 28,
-                          ),
-                          borderRadius: BorderRadius.circular(999),
-                        ),
-                        child: Text(
-                          '${(suggestedRate * 100).toStringAsFixed(2)}% fee tracked',
-                          style: theme.textTheme.labelSmall?.copyWith(
-                            color: AppColors.warningAmber,
-                            fontWeight: FontWeight.w700,
-                            fontFeatures: const [FontFeature.tabularFigures()],
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 4),
-                    ],
-                    IconButton(
-                      onPressed: () => Navigator.of(context).pop(),
-                      icon: const Icon(Icons.close_rounded),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 12),
-                if (wallets.length < 2)
-                  const Padding(
-                    padding: EdgeInsets.symmetric(vertical: 16),
-                    child: Text(
-                      'Create at least two active wallets to transfer money between them.',
-                    ),
-                  )
-                else ...[
-                  LayoutBuilder(
-                    builder: (context, constraints) {
-                      final fromField = DropdownButtonFormField<String>(
-                        key: ValueKey('from_$_fromWalletId'),
-                        initialValue: _fromWalletId,
-                        isExpanded: true,
-                        decoration: const InputDecoration(
-                          labelText: 'From Wallet',
-                        ),
-                        items: [
-                          for (final w in wallets)
-                            DropdownMenuItem(
-                              value: w.id,
-                              child: Text(
-                                '${w.name} (${Money.format(w.balancePaisa)})',
-                                overflow: TextOverflow.ellipsis,
-                              ),
-                            ),
-                        ],
-                        onChanged: (val) {
-                          if (val == null || val == _fromWalletId) return;
-                          setState(() {
-                            final previousFrom = _fromWalletId;
-                            _fromWalletId = val;
-                            if (_toWalletId == val) {
-                              _toWalletId = (previousFrom != null &&
-                                      previousFrom != val)
-                                  ? previousFrom
-                                  : wallets
-                                      .where((w) => w.id != val)
-                                      .firstOrNull
-                                      ?.id;
-                            }
-                            _feeManuallyEdited = false;
-                            _syncSuggestedFee(wallets);
-                          });
-                        },
-                      );
-
-                      final toField = DropdownButtonFormField<String>(
-                        key: ValueKey('to_$_toWalletId'),
-                        initialValue: _toWalletId,
-                        isExpanded: true,
-                        decoration: const InputDecoration(
-                          labelText: 'To Wallet',
-                        ),
-                        items: [
-                          for (final w in destinationOptions)
-                            DropdownMenuItem(
-                              value: w.id,
-                              child: Text(
-                                '${w.name} (${Money.format(w.balancePaisa)})',
-                                overflow: TextOverflow.ellipsis,
-                              ),
-                            ),
-                        ],
-                        onChanged: (val) {
-                          if (val == null || val == _fromWalletId) return;
-                          setState(() {
-                            _toWalletId = val;
-                            _feeManuallyEdited = false;
-                            _syncSuggestedFee(wallets);
-                          });
-                        },
-                      );
-
-                      if (constraints.maxWidth >= 460) {
-                        return Row(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Expanded(child: fromField),
-                            const Padding(
-                              padding: EdgeInsets.symmetric(
-                                horizontal: 8,
-                                vertical: 16,
-                              ),
-                              child: Icon(
-                                Icons.arrow_forward_rounded,
-                                color: AppColors.accentTeal,
-                              ),
-                            ),
-                            Expanded(child: toField),
-                          ],
-                        );
-                      }
-
-                      return Column(
-                        children: [
-                          fromField,
-                          const SizedBox(height: 12),
-                          toField,
-                        ],
-                      );
-                    },
+                Container(
+                  width: 34,
+                  height: 34,
+                  decoration: BoxDecoration(
+                    color: AppColors.primaryContainerFor(brightness),
+                    shape: BoxShape.circle,
                   ),
-                  const SizedBox(height: 12),
-                  TextField(
-                    controller: _amountCtrl,
-                    keyboardType:
-                        const TextInputType.numberWithOptions(decimal: true),
+                  child: Icon(
+                    Icons.currency_exchange_rounded,
+                    size: 18,
+                    color: AppColors.onPrimaryContainerFor(brightness),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Cash-Out & Wallet Transfer',
+                        style: AppTheme.textStyle(
+                          fontSize: 18,
+                          fontWeight: FontWeight.w800,
+                          color: theme.colorScheme.onSurface,
+                        ),
+                      ),
+                      if (suggestedRate > 0) ...[
+                        const SizedBox(height: 4),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 9,
+                            vertical: 4,
+                          ),
+                          decoration: BoxDecoration(
+                            color: isDark
+                                ? AppColors.secondaryContainerDark
+                                : AppColors.apricotSoft,
+                            borderRadius: BorderRadius.circular(999),
+                          ),
+                          child: Text(
+                            '${(suggestedRate * 100).toStringAsFixed(2)}% fee tracked',
+                            style: AppTheme.textStyle(
+                              fontSize: 11,
+                              color: isDark
+                                  ? AppColors.apricot
+                                  : AppColors.apricotInk,
+                              fontWeight: FontWeight.w700,
+                              fontFeatures: AppColors.tabularFigures,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+                IconButton(
+                  onPressed: () => Navigator.of(context).pop(),
+                  icon: const Icon(Icons.close_rounded),
+                ),
+              ],
+            ),
+            const SizedBox(height: 12),
+            if (wallets.length < 2)
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 16),
+                child: Text(
+                  'Create at least two active wallets to transfer money between them.',
+                  style: AppTheme.textStyle(
+                    fontSize: 13.5,
+                    fontWeight: FontWeight.w500,
+                    color: theme.colorScheme.onSurfaceVariant,
+                  ),
+                ),
+              )
+            else ...[
+              LayoutBuilder(
+                builder: (context, constraints) {
+                  final fromField = DropdownButtonFormField<String>(
+                    key: ValueKey('from_$_fromWalletId'),
+                    initialValue: _fromWalletId,
+                    isExpanded: true,
                     decoration: const InputDecoration(
-                      labelText: 'Transfer / Cash-Out Amount (৳)',
-                      prefixText: '৳ ',
+                      labelText: 'From Wallet',
                     ),
-                    onChanged: (_) {
+                    items: [
+                      for (final w in wallets)
+                        DropdownMenuItem(
+                          value: w.id,
+                          child: Text(
+                            '${w.name} (${Money.format(w.balancePaisa)})',
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                    ],
+                    onChanged: (val) {
+                      if (val == null || val == _fromWalletId) return;
                       setState(() {
+                        final previousFrom = _fromWalletId;
+                        _fromWalletId = val;
+                        if (_toWalletId == val) {
+                          _toWalletId = (previousFrom != null &&
+                                  previousFrom != val)
+                              ? previousFrom
+                              : wallets
+                                  .where((w) => w.id != val)
+                                  .firstOrNull
+                                  ?.id;
+                        }
+                        _feeManuallyEdited = false;
                         _syncSuggestedFee(wallets);
                       });
                     },
-                  ),
-                  const SizedBox(height: 12),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: TextField(
-                          controller: _feeCtrl,
-                          enabled: !_zeroFee,
-                          keyboardType: const TextInputType.numberWithOptions(
-                            decimal: true,
+                  );
+
+                  final toField = DropdownButtonFormField<String>(
+                    key: ValueKey('to_$_toWalletId'),
+                    initialValue: _toWalletId,
+                    isExpanded: true,
+                    decoration: const InputDecoration(
+                      labelText: 'To Wallet',
+                    ),
+                    items: [
+                      for (final w in destinationOptions)
+                        DropdownMenuItem(
+                          value: w.id,
+                          child: Text(
+                            '${w.name} (${Money.format(w.balancePaisa)})',
+                            overflow: TextOverflow.ellipsis,
                           ),
-                          decoration: InputDecoration(
-                            labelText: 'Cash-Out / Transfer Fee (৳)',
-                            prefixText: '৳ ',
-                            errorText: hasInvalidFee
-                                ? 'Enter a valid non-negative fee'
-                                : null,
-                            helperText: suggestedRate > 0 && !_zeroFee
-                                ? 'Suggested rate: ${(suggestedRate * 100).toStringAsFixed(2)}% (editable)'
-                                : 'Fee is logged in Monthly Budget',
-                          ),
-                          onChanged: (_) {
-                            setState(() {
-                              _feeManuallyEdited = true;
-                            });
-                          },
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 8),
-                  Wrap(
-                    spacing: 8,
-                    runSpacing: 6,
-                    children: [
-                      FilterChip(
-                        selected: _zeroFee,
-                        label: const Text('৳0 Fee (Free / Send Money)'),
-                        onSelected: (selected) {
-                          setState(() {
-                            _zeroFee = selected;
-                            if (_zeroFee) {
-                              _feeCtrl.text = '0';
-                            } else {
-                              _feeManuallyEdited = false;
-                              _syncSuggestedFee(wallets);
-                            }
-                          });
-                        },
-                      ),
-                      if (suggestedRate > 0 && (_zeroFee || _feeManuallyEdited))
-                        ActionChip(
-                          label: Text(
-                            'Use ${(suggestedRate * 100).toStringAsFixed(2)}% Fee',
-                          ),
-                          onPressed: () {
-                            setState(() {
-                              _zeroFee = false;
-                              _feeManuallyEdited = false;
-                              _syncSuggestedFee(wallets);
-                            });
-                          },
                         ),
                     ],
+                    onChanged: (val) {
+                      if (val == null || val == _fromWalletId) return;
+                      setState(() {
+                        _toWalletId = val;
+                        _feeManuallyEdited = false;
+                        _syncSuggestedFee(wallets);
+                      });
+                    },
+                  );
+
+                  if (constraints.maxWidth >= 460) {
+                    return Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Expanded(child: fromField),
+                        Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 8,
+                            vertical: 16,
+                          ),
+                          child: Icon(
+                            Icons.arrow_forward_rounded,
+                            color: AppColors.accentFor(brightness),
+                          ),
+                        ),
+                        Expanded(child: toField),
+                      ],
+                    );
+                  }
+
+                  return Column(
+                    children: [
+                      fromField,
+                      const SizedBox(height: 12),
+                      toField,
+                    ],
+                  );
+                },
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: _amountCtrl,
+                keyboardType:
+                    const TextInputType.numberWithOptions(decimal: true),
+                style: AppTheme.textStyle(
+                  fontSize: 20,
+                  fontWeight: FontWeight.w800,
+                  color: theme.colorScheme.onSurface,
+                  fontFeatures: AppColors.tabularFigures,
+                ),
+                decoration: const InputDecoration(
+                  labelText: 'Transfer / Cash-Out Amount (৳)',
+                  prefixText: '৳ ',
+                ),
+                onChanged: (_) {
+                  setState(() {
+                    _syncSuggestedFee(wallets);
+                  });
+                },
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: _feeCtrl,
+                enabled: !_zeroFee,
+                keyboardType: const TextInputType.numberWithOptions(
+                  decimal: true,
+                ),
+                style: AppTheme.textStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.w700,
+                  color: theme.colorScheme.onSurface,
+                  fontFeatures: AppColors.tabularFigures,
+                ),
+                decoration: InputDecoration(
+                  labelText: 'Cash-Out / Transfer Fee (৳)',
+                  prefixText: '৳ ',
+                  errorText:
+                      hasInvalidFee ? 'Enter a valid non-negative fee' : null,
+                  helperText: suggestedRate > 0 && !_zeroFee
+                      ? 'Suggested rate: ${(suggestedRate * 100).toStringAsFixed(2)}% (editable)'
+                      : 'Fee is logged in Monthly Budget',
+                ),
+                onChanged: (_) {
+                  setState(() {
+                    _feeManuallyEdited = true;
+                  });
+                },
+              ),
+              const SizedBox(height: 8),
+              Wrap(
+                spacing: 8,
+                runSpacing: 6,
+                children: [
+                  FilterChip(
+                    showCheckmark: false,
+                    selected: _zeroFee,
+                    label: const Text('৳0 Fee (Free / Send Money)'),
+                    onSelected: (selected) {
+                      setState(() {
+                        _zeroFee = selected;
+                        if (_zeroFee) {
+                          _feeCtrl.text = '0';
+                        } else {
+                          _feeManuallyEdited = false;
+                          _syncSuggestedFee(wallets);
+                        }
+                      });
+                    },
                   ),
-                  const SizedBox(height: 12),
-                  TextField(
-                    controller: _noteCtrl,
-                    decoration: InputDecoration(
-                      labelText: 'Note (optional)',
-                      hintText: fromWallet != null && toWallet != null
-                          ? '${fromWallet.name} -> ${toWallet.name}'
-                          : 'Cash-Out / Transfer',
+                  if (suggestedRate > 0 && (_zeroFee || _feeManuallyEdited))
+                    ActionChip(
+                      label: Text(
+                        'Use ${(suggestedRate * 100).toStringAsFixed(2)}% Fee',
+                      ),
+                      onPressed: () {
+                        setState(() {
+                          _zeroFee = false;
+                          _feeManuallyEdited = false;
+                          _syncSuggestedFee(wallets);
+                        });
+                      },
+                    ),
+                ],
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: _noteCtrl,
+                decoration: InputDecoration(
+                  labelText: 'Note (optional)',
+                  hintText: fromWallet != null && toWallet != null
+                      ? '${fromWallet.name} -> ${toWallet.name}'
+                      : 'Cash-Out / Transfer',
+                ),
+              ),
+              const SizedBox(height: 16),
+              if (fromWallet != null && toWallet != null)
+                Container(
+                  padding: const EdgeInsets.all(14),
+                  decoration: BoxDecoration(
+                    color: AppColors.surfaceContainerFor(brightness),
+                    borderRadius: BorderRadius.circular(20),
+                    border: Border.all(
+                      color: AppColors.hairlineFor(brightness),
                     ),
                   ),
-                  const SizedBox(height: 16),
-                  if (fromWallet != null && toWallet != null)
-                    Container(
-                      padding: const EdgeInsets.all(14),
-                      decoration: BoxDecoration(
-                        color: theme.colorScheme.surfaceContainerHighest
-                            .withAlpha(isDark ? 95 : 130),
-                        borderRadius: BorderRadius.circular(16),
-                        border: Border.all(
-                          color: theme.colorScheme.outlineVariant.withAlpha(
-                            isDark ? 60 : 115,
-                          ),
-                        ),
-                      ),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
                         children: [
-                          Row(
-                            children: [
-                              Expanded(
-                                child: Text(
-                                  'Live Impact Summary',
-                                  style: theme.textTheme.labelLarge?.copyWith(
-                                    fontWeight: FontWeight.w700,
-                                  ),
-                                ),
+                          Expanded(
+                            child: Text(
+                              'Live Impact Summary',
+                              style: AppTheme.textStyle(
+                                fontSize: 13,
+                                fontWeight: FontWeight.w700,
+                                color: theme.colorScheme.onSurface,
                               ),
-                              Container(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 8,
-                                  vertical: 3,
-                                ),
-                                decoration: BoxDecoration(
-                                  color: theme.colorScheme.surface,
-                                  borderRadius: BorderRadius.circular(999),
-                                  border: Border.all(
-                                    color: theme.colorScheme.outlineVariant
-                                        .withAlpha(110),
-                                  ),
-                                ),
-                                child: Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    Container(
-                                      width: 7,
-                                      height: 7,
-                                      decoration: BoxDecoration(
-                                        color: fromWallet.color,
-                                        shape: BoxShape.circle,
-                                      ),
-                                    ),
-                                    const SizedBox(width: 4),
-                                    const Icon(
-                                      Icons.arrow_forward_rounded,
-                                      size: 12,
-                                    ),
-                                    const SizedBox(width: 4),
-                                    Container(
-                                      width: 7,
-                                      height: 7,
-                                      decoration: BoxDecoration(
-                                        color: toWallet.color,
-                                        shape: BoxShape.circle,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            ],
-                          ),
-                          const SizedBox(height: 8),
-                          Text(
-                            'Deduct from ${fromWallet.name}: ${Money.format(amountPaisa + feePaisa)}',
-                            style: theme.textTheme.bodyMedium?.copyWith(
-                              fontWeight: FontWeight.w700,
-                              fontFeatures: const [
-                                FontFeature.tabularFigures(),
-                              ],
-                              color: AppColors.deboCoral,
                             ),
                           ),
-                          const SizedBox(height: 4),
-                          Text(
-                            'Add to ${toWallet.name}: +${Money.format(amountPaisa)}',
-                            style: theme.textTheme.bodyMedium?.copyWith(
-                              fontWeight: FontWeight.w700,
-                              fontFeatures: const [
-                                FontFeature.tabularFigures(),
-                              ],
-                              color: AppColors.paboGreen,
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 8,
+                              vertical: 3,
                             ),
-                          ),
-                          const SizedBox(height: 4),
-                          Text(
-                            'Logged in Budget (Fees): ${Money.format(feePaisa)}',
-                            style: theme.textTheme.bodySmall?.copyWith(
-                              fontWeight: FontWeight.w600,
-                              fontFeatures: const [
-                                FontFeature.tabularFigures(),
+                            decoration: BoxDecoration(
+                              color: isDark
+                                  ? AppColors.darkCard
+                                  : AppColors.lightSurface,
+                              borderRadius: BorderRadius.circular(999),
+                              border: Border.all(
+                                color: AppColors.hairlineFor(brightness),
+                              ),
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Container(
+                                  width: 7,
+                                  height: 7,
+                                  decoration: BoxDecoration(
+                                    color: fromWallet.color,
+                                    shape: BoxShape.circle,
+                                  ),
+                                ),
+                                const SizedBox(width: 4),
+                                const Icon(
+                                  Icons.arrow_forward_rounded,
+                                  size: 12,
+                                ),
+                                const SizedBox(width: 4),
+                                Container(
+                                  width: 7,
+                                  height: 7,
+                                  decoration: BoxDecoration(
+                                    color: toWallet.color,
+                                    shape: BoxShape.circle,
+                                  ),
+                                ),
                               ],
-                              color: feePaisa > 0
-                                  ? AppColors.warningAmber
-                                  : theme.colorScheme.onSurfaceVariant,
                             ),
                           ),
                         ],
                       ),
-                    ),
-                  const SizedBox(height: 16),
-                  FilledButton.icon(
-                    onPressed: canSubmit
-                        ? () => _submit(
-                              wallets: wallets,
-                              fromWallet: fromWallet,
-                              toWallet: toWallet,
-                              amountPaisa: amountPaisa,
-                              feePaisa: feePaisa,
-                            )
-                        : null,
-                    icon: const Icon(Icons.check_circle_outline_rounded),
-                    label: Text(
-                      amountPaisa > 0
-                          ? 'Confirm Transfer (${Money.format(amountPaisa)})'
-                          : 'Enter Valid Amount',
-                    ),
+                      const SizedBox(height: 8),
+                      Text(
+                        'Deduct from ${fromWallet.name}: ${Money.format(amountPaisa + feePaisa)}',
+                        style: AppTheme.textStyle(
+                          fontSize: 13.5,
+                          fontWeight: FontWeight.w700,
+                          fontFeatures: AppColors.tabularFigures,
+                          color: deboColor,
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        'Add to ${toWallet.name}: +${Money.format(amountPaisa)}',
+                        style: AppTheme.textStyle(
+                          fontSize: 13.5,
+                          fontWeight: FontWeight.w700,
+                          fontFeatures: AppColors.tabularFigures,
+                          color: paboColor,
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        'Logged in Budget (Fees): ${Money.format(feePaisa)}',
+                        style: AppTheme.textStyle(
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w600,
+                          fontFeatures: AppColors.tabularFigures,
+                          color: feePaisa > 0
+                              ? warningColor
+                              : theme.colorScheme.onSurfaceVariant,
+                        ),
+                      ),
+                    ],
                   ),
-                ],
-              ],
-            ),
-          ),
-        );
+                ),
+              const SizedBox(height: 16),
+              FilledButton.icon(
+                style: FilledButton.styleFrom(
+                  backgroundColor: isDark
+                      ? AppColors.indigoStart
+                      : AppColors.obsidian,
+                  foregroundColor: Colors.white,
+                  shape: const StadiumBorder(),
+                  padding: const EdgeInsets.symmetric(vertical: 14),
+                ),
+                onPressed: canSubmit
+                    ? () => _submit(
+                          wallets: wallets,
+                          fromWallet: fromWallet,
+                          toWallet: toWallet,
+                          amountPaisa: amountPaisa,
+                          feePaisa: feePaisa,
+                        )
+                    : null,
+                icon: const Icon(Icons.check_circle_outline_rounded),
+                label: Text(
+                  amountPaisa > 0
+                      ? 'Confirm Transfer (${Money.format(amountPaisa)})'
+                      : 'Enter Valid Amount',
+                ),
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
   }
 
   Future<void> _submit({
@@ -579,6 +622,7 @@ class _WalletTransferSheetState extends ConsumerState<WalletTransferSheet> {
     required int feePaisa,
   }) async {
     setState(() => _isSubmitting = true);
+    final messenger = ScaffoldMessenger.maybeOf(context);
     try {
       final uid = ref.read(activeUidProvider);
       final noteText = _noteCtrl.text.trim();
@@ -596,8 +640,23 @@ class _WalletTransferSheetState extends ConsumerState<WalletTransferSheet> {
             feePaisa: feePaisa,
             note: effectiveNote,
           );
+      if (messenger != null) {
+        AppToast.showWithMessenger(
+          messenger,
+          message:
+              'Transferred ${Money.format(amountPaisa)} (${fromWallet.name} -> ${toWallet.name})',
+        );
+      }
       if (mounted) {
         Navigator.of(context).pop();
+      }
+    } catch (e) {
+      if (messenger != null) {
+        AppToast.showWithMessenger(
+          messenger,
+          message: 'Transfer failed: $e',
+          isError: true,
+        );
       }
     } finally {
       if (mounted) {

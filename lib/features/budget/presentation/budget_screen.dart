@@ -1,50 +1,45 @@
-import 'dart:math' as math;
-
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/constants/default_categories.dart';
 import '../../../core/theme/app_colors.dart';
+import '../../../core/theme/app_theme.dart';
 import '../../../core/utils/money.dart';
+import '../../../core/widgets/quick_log_sheet.dart';
 import '../../../data/providers/repository_providers.dart';
+import '../../../domain/models/wallet_transaction.dart';
 import '../../../domain/services/ledger_calculator.dart';
+import 'widgets/budget_analytics_hero_card.dart';
 import 'widgets/budget_plan_editor_sheet.dart';
 import 'widgets/safe_to_spend_gauge.dart';
+import 'widgets/weekly_capsule_bar_chart.dart';
 
-/// Monthly Hostel Budget, Daily Safe-to-Spend, Cycle Analytics & Category Sub-Limits.
-class BudgetScreen extends ConsumerWidget {
+/// Monthly Hostel Budget & Analytics Screen (R5):
+/// - Dark Obsidian `#141519` Analytics Hero with Donut Chart, 2x2 Legend &
+///   Loan-vs-Budget Coupling Note
+/// - Interactive Weekly Capsule Bar Chart with Apricot `#F7C578` Tooltip
+/// - Cycle Progress & Daily Safe-to-Spend Gauge
+/// - Interactive 2x2 Category Spending Mix Grid
+class BudgetScreen extends ConsumerStatefulWidget {
   const BudgetScreen({super.key});
 
-  static const List<String> _monthNames = [
-    'Jan',
-    'Feb',
-    'Mar',
-    'Apr',
-    'May',
-    'Jun',
-    'Jul',
-    'Aug',
-    'Sep',
-    'Oct',
-    'Nov',
-    'Dec',
-  ];
+  @override
+  ConsumerState<BudgetScreen> createState() => _BudgetScreenState();
+}
 
-  static String _formatCycleRange(DateTime start, DateTime end) {
-    final s = '${_monthNames[start.month - 1]} ${start.day}';
-    final e = '${_monthNames[end.month - 1]} ${end.day}';
-    return '$s – $e';
-  }
+class _BudgetScreenState extends ConsumerState<BudgetScreen> {
+  String? _selectedCategoryId;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final theme = Theme.of(context);
-    final isDark = theme.brightness == Brightness.dark;
-    final hairline = theme.colorScheme.outlineVariant.withAlpha(isDark ? 48 : 105);
+  Widget build(BuildContext context) {
     final status = ref.watch(budgetStatusProvider);
     final currentUser = switch (ref.watch(currentUserProvider)) {
       AsyncData(:final value) => value,
       _ => null,
+    };
+    final transactions = switch (ref.watch(transactionsStreamProvider)) {
+      AsyncData(:final value) => value,
+      _ => const <WalletTransaction>[],
     };
     final cycleStartDay = currentUser?.budgetCycleStartDay ?? 1;
 
@@ -60,6 +55,14 @@ class BudgetScreen extends ConsumerWidget {
         title: const Text('Monthly Budget & Spending'),
         actions: [
           IconButton(
+            tooltip: 'Quick Log',
+            icon: const Icon(Icons.bolt_rounded),
+            onPressed: () => QuickLogSheet.show(
+              context,
+              initialMode: QuickLogMode.expense,
+            ),
+          ),
+          IconButton(
             tooltip: 'Edit Budget Plan',
             onPressed: () => BudgetPlanEditorSheet.show(
               context,
@@ -72,228 +75,76 @@ class BudgetScreen extends ConsumerWidget {
       ),
       body: Center(
         child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 920),
+          constraints: const BoxConstraints(maxWidth: 960),
           child: ListView(
-            padding: const EdgeInsets.fromLTRB(16, 10, 16, 104),
+            padding: const EdgeInsets.fromLTRB(16, 10, 16, 120),
             children: [
-              Card(
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(20),
-                  side: BorderSide(color: hairline),
-                ),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 16,
-                    vertical: 12,
-                  ),
-                  child: Row(
-                    children: [
-                      Container(
-                        width: 40,
-                        height: 40,
-                        decoration: BoxDecoration(
-                          color: AppColors.accentTeal.withAlpha(
-                            isDark ? 34 : 24,
-                          ),
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                        child: const Icon(
-                          Icons.date_range_rounded,
-                          size: 20,
-                          color: AppColors.accentTeal,
-                        ),
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Wrap(
-                              spacing: 8,
-                              runSpacing: 4,
-                              crossAxisAlignment: WrapCrossAlignment.center,
-                              children: [
-                                Text(
-                                  'Cycle: ${_formatCycleRange(status.plan.startDate, status.plan.endDate)}',
-                                  style: theme.textTheme.titleSmall?.copyWith(
-                                    fontWeight: FontWeight.w700,
-                                  ),
-                                ),
-                                Container(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 8,
-                                    vertical: 2,
-                                  ),
-                                  decoration: BoxDecoration(
-                                    color: AppColors.paboGreen.withAlpha(
-                                      isDark ? 34 : 24,
-                                    ),
-                                    borderRadius: BorderRadius.circular(999),
-                                  ),
-                                  child: Text(
-                                    'Loans excluded',
-                                    style: theme.textTheme.labelSmall?.copyWith(
-                                      color: AppColors.paboGreen,
-                                      fontWeight: FontWeight.w700,
-                                    ),
-                                  ),
-                                ),
-                              ],
-                            ),
-                            const SizedBox(height: 2),
-                            Text(
-                              'Resets on Day $cycleStartDay of each month',
-                              style: theme.textTheme.bodySmall?.copyWith(
-                                color: theme.colorScheme.onSurfaceVariant,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      FilledButton.tonalIcon(
-                        onPressed: () => BudgetPlanEditorSheet.show(
-                          context,
-                          plan: status.plan,
-                          cycleStartDay: cycleStartDay,
-                        ),
-                        icon: const Icon(Icons.tune_rounded, size: 18),
-                        label: const Text('Edit'),
-                      ),
-                    ],
-                  ),
+              BudgetAnalyticsHeroCard(
+                status: status,
+                cycleStartDay: cycleStartDay,
+                onEditPlan: () => BudgetPlanEditorSheet.show(
+                  context,
+                  plan: status.plan,
+                  cycleStartDay: cycleStartDay,
                 ),
               ),
-              const SizedBox(height: 12),
+              const SizedBox(height: 14),
               LayoutBuilder(
                 builder: (context, constraints) {
+                  final categoryMixSection = _CategorySpendingMixSection(
+                    status: status,
+                    selectedCategoryId: _selectedCategoryId,
+                    onSelectCategory: (catId) {
+                      setState(() {
+                        _selectedCategoryId =
+                            _selectedCategoryId == catId ? null : catId;
+                      });
+                    },
+                    onQuickLogExpense: () => QuickLogSheet.show(
+                      context,
+                      initialMode: QuickLogMode.expense,
+                    ),
+                  );
+
                   if (constraints.maxWidth >= 740) {
-                    return IntrinsicHeight(
-                      child: Row(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          Expanded(
-                            child: SafeToSpendGauge(status: status),
+                    return Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Expanded(
+                          flex: 5,
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              SafeToSpendGauge(status: status),
+                              const SizedBox(height: 14),
+                              WeeklyCapsuleBarChart(
+                                plan: status.plan,
+                                transactions: transactions,
+                              ),
+                            ],
                           ),
-                          const SizedBox(width: 14),
-                          Expanded(
-                            child: _CategoryDonutCard(status: status),
-                          ),
-                        ],
-                      ),
+                        ),
+                        const SizedBox(width: 16),
+                        Expanded(
+                          flex: 6,
+                          child: categoryMixSection,
+                        ),
+                      ],
                     );
                   }
+
                   return Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      SafeToSpendGauge(status: status),
-                      const SizedBox(height: 14),
-                      _CategoryDonutCard(status: status),
-                    ],
-                  );
-                },
-              ),
-              const SizedBox(height: 18),
-              Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      'Where You Used Money (By Category)',
-                      style: theme.textTheme.titleSmall?.copyWith(
-                        fontWeight: FontWeight.w700,
+                      WeeklyCapsuleBarChart(
+                        plan: status.plan,
+                        transactions: transactions,
                       ),
-                    ),
-                  ),
-                  Text(
-                    '${DefaultCategories.all.length} categories',
-                    style: theme.textTheme.labelSmall?.copyWith(
-                      color: theme.colorScheme.onSurfaceVariant,
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 10),
-              LayoutBuilder(
-                builder: (context, constraints) {
-                  const categories = DefaultCategories.all;
-                  if (constraints.maxWidth >= 600) {
-                    final rows = <Widget>[];
-                    for (var i = 0; i < categories.length; i += 2) {
-                      final left = categories[i];
-                      final right = i + 1 < categories.length
-                          ? categories[i + 1]
-                          : null;
-                      rows.add(
-                        Padding(
-                          padding: const EdgeInsets.only(bottom: 10),
-                          child: IntrinsicHeight(
-                            child: Row(
-                              crossAxisAlignment: CrossAxisAlignment.stretch,
-                              children: [
-                                Expanded(
-                                  child: _CategoryBreakdownCard(
-                                    category: left,
-                                    spentPaisa:
-                                        status.categorySpentPaisa[left.id] ?? 0,
-                                    subLimitPaisa:
-                                        status.plan.categoryLimitsPaisa[left.id],
-                                    totalSpentThisCyclePaisa:
-                                        status.spentThisCyclePaisa,
-                                  ),
-                                ),
-                                const SizedBox(width: 10),
-                                Expanded(
-                                  child: right != null
-                                      ? _CategoryBreakdownCard(
-                                          category: right,
-                                          spentPaisa:
-                                              status.categorySpentPaisa[
-                                                  right.id] ??
-                                              0,
-                                          subLimitPaisa:
-                                              status.plan.categoryLimitsPaisa[
-                                                  right.id],
-                                          totalSpentThisCyclePaisa:
-                                              status.spentThisCyclePaisa,
-                                        )
-                                      : const SizedBox.shrink(),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
-                      );
-                    }
-                    return Column(children: rows);
-                  }
-
-                  return Card(
-                    clipBehavior: Clip.antiAlias,
-                    child: Column(
-                      children: [
-                        for (var i = 0; i < categories.length; i++) ...[
-                          if (i > 0)
-                            Divider(
-                              height: 1,
-                              thickness: 1,
-                              indent: 16,
-                              endIndent: 16,
-                              color: AppColors.hairlineFor(theme.brightness),
-                            ),
-                          _CategoryBreakdownCard(
-                            category: categories[i],
-                            spentPaisa:
-                                status.categorySpentPaisa[categories[i].id] ??
-                                0,
-                            subLimitPaisa:
-                                status.plan.categoryLimitsPaisa[categories[i].id],
-                            totalSpentThisCyclePaisa:
-                                status.spentThisCyclePaisa,
-                            inGroupedCard: true,
-                          ),
-                        ],
-                      ],
-                    ),
+                      const SizedBox(height: 14),
+                      SafeToSpendGauge(status: status),
+                      const SizedBox(height: 18),
+                      categoryMixSection,
+                    ],
                   );
                 },
               ),
@@ -305,258 +156,194 @@ class BudgetScreen extends ConsumerWidget {
   }
 }
 
-class _CategoryDonutCard extends StatelessWidget {
-  const _CategoryDonutCard({required this.status});
+class _CategorySpendingMixSection extends StatelessWidget {
+  const _CategorySpendingMixSection({
+    required this.status,
+    required this.selectedCategoryId,
+    required this.onSelectCategory,
+    required this.onQuickLogExpense,
+  });
 
   final BudgetStatusSummary status;
+  final String? selectedCategoryId;
+  final ValueChanged<String> onSelectCategory;
+  final VoidCallback onQuickLogExpense;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final isDark = theme.brightness == Brightness.dark;
-    final hairline = theme.colorScheme.outlineVariant.withAlpha(isDark ? 48 : 105);
-    final slices = <_DonutSlice>[];
-    final totalSpent = status.spentThisCyclePaisa;
+    final brightness = theme.brightness;
+    final isDark = brightness == Brightness.dark;
+    const categories = DefaultCategories.all;
+    final selectedCat = selectedCategoryId != null
+        ? DefaultCategories.byId(selectedCategoryId)
+        : null;
+    final selectedSpent = selectedCategoryId != null
+        ? (status.categorySpentPaisa[selectedCategoryId!] ?? 0)
+        : 0;
 
-    for (final cat in DefaultCategories.all) {
-      final spent = status.categorySpentPaisa[cat.id] ?? 0;
-      if (spent > 0) {
-        slices.add(
-          _DonutSlice(
-            category: cat,
-            amountPaisa: spent,
-            share: totalSpent > 0 ? spent / totalSpent : 0.0,
-          ),
-        );
-      }
-    }
-    slices.sort((a, b) => b.amountPaisa.compareTo(a.amountPaisa));
-
-    return Card(
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(20),
-        side: BorderSide(color: hairline),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              'Category Spending Mix',
-              style: theme.textTheme.titleSmall?.copyWith(
-                fontWeight: FontWeight.w700,
-              ),
-            ),
-            const SizedBox(height: 14),
-            Row(
+    final rows = <Widget>[];
+    for (var i = 0; i < categories.length; i += 2) {
+      final left = categories[i];
+      final right = i + 1 < categories.length ? categories[i + 1] : null;
+      rows.add(
+        Padding(
+          padding: EdgeInsets.only(bottom: i + 2 < categories.length ? 10 : 0),
+          child: IntrinsicHeight(
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                SizedBox(
-                  width: 124,
-                  height: 124,
-                  child: CustomPaint(
-                    painter: _CategoryDonutPainter(
-                      slices: slices,
-                      emptyTrackColor:
-                          theme.colorScheme.outlineVariant.withAlpha(80),
-                    ),
-                    child: Center(
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 18),
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            FittedBox(
-                              fit: BoxFit.scaleDown,
-                              child: Text(
-                                Money.format(totalSpent),
-                                style: theme.textTheme.titleMedium?.copyWith(
-                                  fontWeight: FontWeight.w800,
-                                  fontFeatures: const [
-                                    FontFeature.tabularFigures(),
-                                  ],
-                                ),
-                              ),
-                            ),
-                            Text(
-                              'Cycle Spent',
-                              style: theme.textTheme.labelSmall?.copyWith(
-                                color: theme.colorScheme.onSurfaceVariant,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
+                Expanded(
+                  child: _CategoryMixTileCard(
+                    key: ValueKey<String>('category_card_${left.id}'),
+                    category: left,
+                    spentPaisa: status.categorySpentPaisa[left.id] ?? 0,
+                    subLimitPaisa: status.plan.categoryLimitsPaisa[left.id],
+                    totalSpentThisCyclePaisa: status.spentThisCyclePaisa,
+                    isSelected: selectedCategoryId == left.id,
+                    onTap: () => onSelectCategory(left.id),
                   ),
                 ),
-                const SizedBox(width: 16),
+                const SizedBox(width: 10),
                 Expanded(
-                  child: slices.isEmpty
-                      ? Text(
-                          'No expenses recorded in this cycle yet.',
-                          style: theme.textTheme.bodySmall?.copyWith(
-                            color: theme.colorScheme.onSurfaceVariant,
-                          ),
+                  child: right != null
+                      ? _CategoryMixTileCard(
+                          key: ValueKey<String>('category_card_${right.id}'),
+                          category: right,
+                          spentPaisa: status.categorySpentPaisa[right.id] ?? 0,
+                          subLimitPaisa:
+                              status.plan.categoryLimitsPaisa[right.id],
+                          totalSpentThisCyclePaisa: status.spentThisCyclePaisa,
+                          isSelected: selectedCategoryId == right.id,
+                          onTap: () => onSelectCategory(right.id),
                         )
-                      : Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            for (final slice in slices.take(5))
-                              Padding(
-                                padding: const EdgeInsets.only(bottom: 8),
-                                child: Row(
-                                  children: [
-                                    Container(
-                                      width: 10,
-                                      height: 10,
-                                      decoration: BoxDecoration(
-                                        color: slice.category.color,
-                                        shape: BoxShape.circle,
-                                      ),
-                                    ),
-                                    const SizedBox(width: 8),
-                                    Expanded(
-                                      child: Text(
-                                        slice.category.label,
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: theme.textTheme.bodySmall
-                                            ?.copyWith(
-                                          fontWeight: FontWeight.w600,
-                                        ),
-                                      ),
-                                    ),
-                                    const SizedBox(width: 6),
-                                    Text(
-                                      '${(slice.share * 100).round()}%',
-                                      style:
-                                          theme.textTheme.labelSmall?.copyWith(
-                                        color:
-                                            theme.colorScheme.onSurfaceVariant,
-                                        fontFeatures: const [
-                                          FontFeature.tabularFigures(),
-                                        ],
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                          ],
-                        ),
+                      : const SizedBox.shrink(),
                 ),
               ],
             ),
-            if (slices.isNotEmpty) ...[
-              const SizedBox(height: 14),
-              ClipRRect(
-                borderRadius: BorderRadius.circular(8),
-                child: SizedBox(
-                  height: 10,
-                  child: Row(
-                    children: [
-                      for (var i = 0; i < slices.length; i++) ...[
-                        if (i > 0) const SizedBox(width: 2),
-                        Expanded(
-                          flex: math.max(1, (slices[i].share * 1000).round()),
-                          child: Container(color: slices[i].category.color),
-                        ),
-                      ],
-                    ],
+          ),
+        ),
+      );
+    }
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(2, 14, 2, 0),
+          child: Row(
+            children: [
+              Expanded(
+                child: Text(
+                  'Category Spending Mix',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: AppTheme.textStyle(
+                    fontSize: 17,
+                    fontWeight: FontWeight.w800,
+                    color: theme.colorScheme.onSurface,
+                    letterSpacing: -0.3,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 4,
+                ),
+                decoration: BoxDecoration(
+                  color: AppColors.surfaceContainerFor(brightness),
+                  borderRadius: BorderRadius.circular(999),
+                ),
+                child: Text(
+                  '${categories.length} categories',
+                  style: AppTheme.textStyle(
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.w700,
+                    color: theme.colorScheme.onSurfaceVariant,
+                    fontFeatures: AppColors.tabularFigures,
                   ),
                 ),
               ),
             ],
-          ],
+          ),
         ),
-      ),
+        if (selectedCat != null) ...[
+          const SizedBox(height: 10),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+            decoration: BoxDecoration(
+              color: isDark ? AppColors.obsidianElevated : AppColors.obsidian,
+              borderRadius: BorderRadius.circular(18),
+            ),
+            child: Row(
+              children: [
+                Icon(selectedCat.icon, size: 17, color: AppColors.apricot),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    '${selectedCat.label} · ${Money.format(selectedSpent)}',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: AppTheme.textStyle(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w700,
+                      color: Colors.white,
+                      fontFeatures: AppColors.tabularFigures,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                GestureDetector(
+                  onTap: onQuickLogExpense,
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 5,
+                    ),
+                    decoration: BoxDecoration(
+                      color: AppColors.apricot,
+                      borderRadius: BorderRadius.circular(999),
+                    ),
+                    child: Text(
+                      '+ Log',
+                      style: AppTheme.textStyle(
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w800,
+                        color: AppColors.obsidian,
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+        const SizedBox(height: 10),
+        Column(children: rows),
+      ],
     );
   }
 }
 
-class _DonutSlice {
-  const _DonutSlice({
-    required this.category,
-    required this.amountPaisa,
-    required this.share,
-  });
-
-  final ExpenseCategory category;
-  final int amountPaisa;
-  final double share;
-}
-
-class _CategoryDonutPainter extends CustomPainter {
-  const _CategoryDonutPainter({
-    required this.slices,
-    required this.emptyTrackColor,
-  });
-
-  final List<_DonutSlice> slices;
-  final Color emptyTrackColor;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final strokeWidth = 18.0;
-    final radius = math.min(size.width, size.height) / 2 - strokeWidth / 2;
-    final center = Offset(size.width / 2, size.height / 2);
-    final rect = Rect.fromCircle(center: center, radius: radius);
-
-    if (slices.isEmpty) {
-      final paint = Paint()
-        ..color = emptyTrackColor
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = strokeWidth;
-      canvas.drawCircle(center, radius, paint);
-      return;
-    }
-
-    final gapRadians = slices.length > 1 ? 0.04 : 0.0;
-    final totalAvailableAngle = (2 * math.pi) - (gapRadians * slices.length);
-    var startAngle = -math.pi / 2;
-
-    for (final slice in slices) {
-      final sweep = math.max(0.02, totalAvailableAngle * slice.share);
-      final paint = Paint()
-        ..color = slice.category.color
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = strokeWidth
-        ..strokeCap = StrokeCap.butt;
-      canvas.drawArc(rect, startAngle, sweep, false, paint);
-      startAngle += sweep + gapRadians;
-    }
-  }
-
-  @override
-  bool shouldRepaint(covariant _CategoryDonutPainter oldDelegate) {
-    if (oldDelegate.slices.length != slices.length ||
-        oldDelegate.emptyTrackColor != emptyTrackColor) {
-      return true;
-    }
-    for (var i = 0; i < slices.length; i++) {
-      if (oldDelegate.slices[i].amountPaisa != slices[i].amountPaisa ||
-          oldDelegate.slices[i].category.id != slices[i].category.id) {
-        return true;
-      }
-    }
-    return false;
-  }
-}
-
-class _CategoryBreakdownCard extends StatelessWidget {
-  const _CategoryBreakdownCard({
+class _CategoryMixTileCard extends StatelessWidget {
+  const _CategoryMixTileCard({
+    super.key,
     required this.category,
     required this.spentPaisa,
     required this.subLimitPaisa,
     required this.totalSpentThisCyclePaisa,
-    this.inGroupedCard = false,
+    required this.isSelected,
+    required this.onTap,
   });
 
   final ExpenseCategory category;
   final int spentPaisa;
   final int? subLimitPaisa;
   final int totalSpentThisCyclePaisa;
-  final bool inGroupedCard;
+  final bool isSelected;
+  final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
@@ -565,148 +352,197 @@ class _CategoryBreakdownCard extends StatelessWidget {
     final isDark = brightness == Brightness.dark;
     final hairline = AppColors.hairlineFor(brightness);
     final paboColor = AppColors.paboFor(brightness);
-    final deboColor = AppColors.deboFor(brightness);
     final warningColor = AppColors.warningFor(brightness);
     final trackColor = AppColors.surfaceContainerFor(brightness);
+
     final hasSubLimit = subLimitPaisa != null && subLimitPaisa! > 0;
     final isOverspent = hasSubLimit && spentPaisa > subLimitPaisa!;
     final subLimitRatio = hasSubLimit ? spentPaisa / subLimitPaisa! : 0.0;
     final isNearLimit = hasSubLimit && !isOverspent && subLimitRatio >= 0.85;
     final sharePct = totalSpentThisCyclePaisa > 0 && spentPaisa > 0
         ? ((spentPaisa / totalSpentThisCyclePaisa) * 100).round()
-        : null;
+        : 0;
 
     final Color barColor;
     if (isOverspent) {
-      barColor = deboColor;
+      barColor = AppColors.deboCoral;
     } else if (isNearLimit) {
-      barColor = warningColor;
-    } else {
+      barColor = AppColors.apricot;
+    } else if (hasSubLimit) {
       barColor = paboColor;
+    } else {
+      barColor = category.color;
     }
 
-    final content = Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-        children: [
-          Row(
+    final Color borderColor;
+    final double borderWidth;
+    if (isSelected) {
+      borderColor = AppColors.indigoStart;
+      borderWidth = 2;
+    } else if (isOverspent) {
+      borderColor = AppColors.deboCoral.withAlpha(180);
+      borderWidth = 1.25;
+    } else {
+      borderColor = hairline;
+      borderWidth = 1;
+    }
+
+    return Material(
+      color: isSelected
+          ? (isDark
+              ? AppColors.indigoStart.withAlpha(28)
+              : AppColors.primaryContainerLight.withAlpha(120))
+          : (isDark ? AppColors.darkCard : AppColors.lightSurface),
+      borderRadius: BorderRadius.circular(24),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(24),
+        child: Container(
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(24),
+            border: Border.all(color: borderColor, width: borderWidth),
+            boxShadow: isDark ? null : AppColors.lightCardShadow,
+          ),
+          padding: const EdgeInsets.all(14),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Container(
-                width: 42,
-                height: 42,
-                decoration: BoxDecoration(
-                  color: category.color.withAlpha(isDark ? 36 : 24),
-                  shape: BoxShape.circle,
-                ),
-                child: Icon(category.icon, color: category.color, size: 19),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      category.label,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        fontSize: 14,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      hasSubLimit
-                          ? 'Sub-limit: ${Money.format(subLimitPaisa!)}'
-                          : (sharePct != null
-                              ? '$sharePct% of monthly spend'
-                              : 'No sub-limit set'),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        color: theme.colorScheme.onSurfaceVariant,
-                        fontFeatures: AppColors.tabularFigures,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(width: 8),
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.end,
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  Text(
-                    Money.format(spentPaisa),
-                    style: theme.textTheme.titleSmall?.copyWith(
-                      fontWeight: FontWeight.w800,
-                      fontFeatures: AppColors.tabularFigures,
-                      color: isOverspent ? deboColor : null,
+                  Container(
+                    width: 36,
+                    height: 36,
+                    decoration: BoxDecoration(
+                      color: category.color.withAlpha(isDark ? 38 : 26),
+                      shape: BoxShape.circle,
+                    ),
+                    child: Icon(category.icon, color: category.color, size: 18),
+                  ),
+                  const SizedBox(width: 6),
+                  Flexible(
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 3,
+                      ),
+                      decoration: BoxDecoration(
+                        color: isOverspent
+                            ? AppColors.coralSoft
+                            : (isNearLimit
+                                ? AppColors.apricotSoft
+                                : trackColor),
+                        borderRadius: BorderRadius.circular(999),
+                      ),
+                      child: Text(
+                        isOverspent
+                            ? 'Over'
+                            : (isNearLimit ? 'Near' : '$sharePct%'),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: AppTheme.textStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w700,
+                          color: isOverspent
+                              ? AppColors.deboCoral
+                              : (isNearLimit
+                                  ? AppColors.apricotInk
+                                  : theme.colorScheme.onSurfaceVariant),
+                          fontFeatures: AppColors.tabularFigures,
+                        ),
+                      ),
                     ),
                   ),
-                  if (isOverspent)
-                    Text(
-                      'Over by ${Money.format(spentPaisa - subLimitPaisa!)}',
-                      style: theme.textTheme.labelSmall?.copyWith(
-                        color: deboColor,
-                        fontWeight: FontWeight.w700,
-                        fontFeatures: AppColors.tabularFigures,
-                      ),
-                    )
-                  else if (isNearLimit)
-                    Text(
-                      'Near limit',
-                      style: theme.textTheme.labelSmall?.copyWith(
-                        color: warningColor,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
                 ],
+              ),
+              const SizedBox(height: 10),
+              Text(
+                category.label,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: AppTheme.textStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w700,
+                  color: theme.colorScheme.onSurface,
+                  height: 1.25,
+                ),
+              ),
+              const SizedBox(height: 6),
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: Alignment.centerLeft,
+                child: Text(
+                  Money.format(spentPaisa),
+                  style: AppTheme.textStyle(
+                    fontSize: 17,
+                    fontWeight: FontWeight.w800,
+                    fontFeatures: AppColors.tabularFigures,
+                    color: isOverspent
+                        ? AppColors.deboCoral
+                        : theme.colorScheme.onSurface,
+                  ),
+                ),
+              ),
+              const SizedBox(height: 2),
+              if (isOverspent)
+                Text(
+                  'Over by ${Money.format(spentPaisa - subLimitPaisa!)}',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: AppTheme.textStyle(
+                    fontSize: 11.5,
+                    color: AppColors.deboCoral,
+                    fontWeight: FontWeight.w700,
+                    fontFeatures: AppColors.tabularFigures,
+                  ),
+                )
+              else if (isNearLimit)
+                Text(
+                  'Near limit',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: AppTheme.textStyle(
+                    fontSize: 11.5,
+                    color: warningColor,
+                    fontWeight: FontWeight.w700,
+                  ),
+                )
+              else
+                Text(
+                  hasSubLimit
+                      ? 'Cap: ${Money.format(subLimitPaisa!)}'
+                      : (spentPaisa > 0
+                          ? '$sharePct% of cycle'
+                          : 'No sub-limit'),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: AppTheme.textStyle(
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.w600,
+                    color: theme.colorScheme.onSurfaceVariant,
+                    fontFeatures: AppColors.tabularFigures,
+                  ),
+                ),
+              const SizedBox(height: 8),
+              ClipRRect(
+                borderRadius: BorderRadius.circular(999),
+                child: LinearProgressIndicator(
+                  value: hasSubLimit
+                      ? subLimitRatio.clamp(0.0, 1.0)
+                      : (totalSpentThisCyclePaisa > 0
+                          ? (spentPaisa / totalSpentThisCyclePaisa)
+                              .clamp(0.0, 1.0)
+                          : 0.0),
+                  minHeight: 6,
+                  color: barColor,
+                  backgroundColor: trackColor,
+                ),
               ),
             ],
           ),
-          if (hasSubLimit) ...[
-            const SizedBox(height: 10),
-            ClipRRect(
-              borderRadius: BorderRadius.circular(999),
-              child: LinearProgressIndicator(
-                value: subLimitRatio.clamp(0.0, 1.0),
-                minHeight: 6,
-                color: barColor,
-                backgroundColor: trackColor,
-              ),
-            ),
-          ] else if (spentPaisa > 0 && totalSpentThisCyclePaisa > 0) ...[
-            const SizedBox(height: 10),
-            ClipRRect(
-              borderRadius: BorderRadius.circular(999),
-              child: LinearProgressIndicator(
-                value: (spentPaisa / totalSpentThisCyclePaisa).clamp(0.0, 1.0),
-                minHeight: 5,
-                color: category.color,
-                backgroundColor: trackColor,
-              ),
-            ),
-          ],
-        ],
-      ),
-    );
-
-    if (inGroupedCard) {
-      return isOverspent
-          ? ColoredBox(color: deboColor.withAlpha(14), child: content)
-          : content;
-    }
-
-    return Card(
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(24),
-        side: BorderSide(
-          color: isOverspent ? deboColor.withAlpha(180) : hairline,
         ),
       ),
-      child: content,
     );
   }
 }

@@ -5,7 +5,7 @@ import '../utils/money.dart';
 class QuickPresets {
   const QuickPresets._();
 
-  /// Default 1-tap amount chips in Paisa: ৳20, ৳30, ৳40, ৳50, ৳100, ৳200.
+  /// Default 1-tap amount chips in Paisa for Quick-Log: ৳20, ৳30, ৳40, ৳50, ৳100, ৳200.
   static final List<int> microAmountsPaisa = [
     Money.fromTaka(20),
     Money.fromTaka(30),
@@ -13,6 +13,14 @@ class QuickPresets {
     Money.fromTaka(50),
     Money.fromTaka(100),
     Money.fromTaka(200),
+  ];
+
+  /// 4 compact 2-tap Instant Lend presets in Paisa: ৳20, ৳40, ৳50, ৳100.
+  static final List<int> instantLendPresetsPaisa = [
+    Money.fromTaka(20),
+    Money.fromTaka(40),
+    Money.fromTaka(50),
+    Money.fromTaka(100),
   ];
 
   /// Standard bKash agent Cash-Out rate (1.85% = ৳18.50 per ৳1,000) used only

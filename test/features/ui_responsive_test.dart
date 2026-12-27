@@ -12,6 +12,7 @@ import 'package:hisab_mate/features/dashboard/presentation/dashboard_screen.dart
 import 'package:hisab_mate/features/lending/presentation/contact_ledger_screen.dart';
 import 'package:hisab_mate/features/lending/presentation/lending_screen.dart';
 import 'package:hisab_mate/features/wallets/presentation/wallets_screen.dart';
+import 'package:hisab_mate/features/wallets/presentation/widgets/wallet_brand_card.dart';
 import 'package:material_ui/material_ui.dart';
 
 void main() {
@@ -126,7 +127,7 @@ void main() {
       'BudgetScreen',
       () => const BudgetScreen(),
       ['Monthly Budget & Spending', 'Safe Today'],
-      ['Where You Used Money (By Category)'],
+      ['Category Spending Mix'],
     ),
     (
       'AuthScreen',
@@ -257,8 +258,18 @@ void main() {
             ),
           );
           await tester.pumpAndSettle();
-          final cashPos = tester.getTopLeft(find.text('Hand Cash'));
-          final bkashPos = tester.getTopLeft(find.text('bKash'));
+          final cashPos = tester.getTopLeft(
+            find.descendant(
+              of: find.byType(WalletBrandCard),
+              matching: find.text('Hand Cash'),
+            ),
+          );
+          final bkashPos = tester.getTopLeft(
+            find.descendant(
+              of: find.byType(WalletBrandCard),
+              matching: find.text('bKash'),
+            ),
+          );
           expect(bkashPos.dy, greaterThan(cashPos.dy + 40));
         });
 
@@ -271,8 +282,18 @@ void main() {
             ),
           );
           await tester.pumpAndSettle();
-          final cashPos = tester.getTopLeft(find.text('Hand Cash'));
-          final bkashPos = tester.getTopLeft(find.text('bKash'));
+          final cashPos = tester.getTopLeft(
+            find.descendant(
+              of: find.byType(WalletBrandCard),
+              matching: find.text('Hand Cash'),
+            ),
+          );
+          final bkashPos = tester.getTopLeft(
+            find.descendant(
+              of: find.byType(WalletBrandCard),
+              matching: find.text('bKash'),
+            ),
+          );
           expect((cashPos.dy - bkashPos.dy).abs(), lessThan(20));
           expect(bkashPos.dx, greaterThan(cashPos.dx + 150));
         });
@@ -333,6 +354,12 @@ void main() {
             ),
           );
           await tester.pumpAndSettle();
+          await tester.scrollUntilVisible(
+            find.text('Active Roommate Balances'),
+            250,
+            scrollable: find.byType(Scrollable).first,
+          );
+          await tester.pumpAndSettle();
           final balancesStartX = tester
               .getTopLeft(find.text('Active Roommate Balances'))
               .dx;
@@ -356,6 +383,12 @@ void main() {
               themeMode: ThemeMode.dark,
               store: store,
             ),
+          );
+          await tester.pumpAndSettle();
+          await tester.scrollUntilVisible(
+            find.text('Active Roommate Balances'),
+            250,
+            scrollable: find.byType(Scrollable).first,
           );
           await tester.pumpAndSettle();
           final balancesPos = tester.getTopLeft(
@@ -401,13 +434,14 @@ void main() {
               await tester.pumpAndSettle();
             }
 
-            // Switch across all 4 shell tabs
+            // Switch across all 4 shell tabs using Tooltip (inactive tabs hide text)
             for (final label in ['Khata', 'Wallets', 'Budget', 'Home']) {
-              await tester.tap(find.text(label));
+              await tester.tap(find.byTooltip(label));
               await tester.pumpAndSettle();
+              expect(find.text(label), findsOneWidget);
             }
 
-            // Open Quick Log modal via FAB
+            // Open Quick Log modal via Dashboard notched Quick Log button
             await tester.tap(find.text('Quick Log'));
             await tester.pumpAndSettle();
 
