@@ -11,6 +11,10 @@ on:
 permissions:
   contents: write
 
+concurrency:
+  group: release-apk
+  cancel-in-progress: false
+
 jobs:
   build-and-release:
     name: Analyze, Test & Build Release APK
@@ -47,14 +51,70 @@ jobs:
       - name: Run unit & widget test suite
         run: flutter test
 
+      - name: Configure Android release signing keystore
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          KEYSTORE_PATH="$RUNNER_TEMP/hisabmate-release.jks"
+          if [ -n "$ANDROID_KEYSTORE_BASE64" ]; then
+            printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE_PATH"
+            {
+              printf 'storeFile=%s\n' "$KEYSTORE_PATH"
+              printf 'storePassword=%s\n' "$ANDROID_KEYSTORE_PASSWORD"
+              printf 'keyAlias=%s\n' "$ANDROID_KEY_ALIAS"
+              printf 'keyPassword=%s\n' "$ANDROID_KEY_PASSWORD"
+            } > android/key.properties
+            echo "::notice::Using persistent release keystore from GitHub Secrets."
+          else
+            STORE_PASS="$(openssl rand -hex 24)"
+            keytool -genkeypair \
+              -keystore "$KEYSTORE_PATH" \
+              -storetype PKCS12 \
+              -keyalg RSA \
+              -keysize 2048 \
+              -validity 10000 \
+              -alias hisabmate \
+              -storepass "$STORE_PASS" \
+              -keypass "$STORE_PASS" \
+              -dname "CN=HisabMate, OU=Mobile, O=HisabMate, L=Dhaka, C=BD" \
+              >/dev/null 2>&1
+            {
+              printf 'storeFile=%s\n' "$KEYSTORE_PATH"
+              printf 'storePassword=%s\n' "$STORE_PASS"
+              printf 'keyAlias=hisabmate\n'
+              printf 'keyPassword=%s\n' "$STORE_PASS"
+            } > android/key.properties
+            echo "::notice::No release keystore secrets configured; generated a non-debug PKCS12 signing key for this build. Add ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS, and ANDROID_KEY_PASSWORD secrets for persistent in-place upgrades across releases."
+          fi
+
       - name: Build release Android APK
         run: |
+          trap 'rm -f android/key.properties "$RUNNER_TEMP/hisabmate-release.jks"' EXIT
           flutter build apk --release
           VERSION=$(grep '^version:' pubspec.yaml | awk '{print $2}' | cut -d'+' -f1)
           cp build/app/outputs/flutter-apk/app-release.apk "HisabMate-v${VERSION}.apk"
-          cp build/app/outputs/flutter-apk/app-release.apk app-release.apk
-          sha256sum "HisabMate-v${VERSION}.apk" app-release.apk > SHA256SUMS.txt
+          sha256sum "HisabMate-v${VERSION}.apk" > SHA256SUMS.txt
           echo "APP_VERSION=${VERSION}" >> "$GITHUB_ENV"
+
+      - name: Clean up signing credentials
+        if: always()
+        run: rm -f android/key.properties "$RUNNER_TEMP/hisabmate-release.jks"
+
+      - name: Verify APK integrity, alignment & signatures
+        run: |
+          APK="HisabMate-v${APP_VERSION}.apk"
+          BUILD_TOOLS="$ANDROID_HOME/build-tools/36.0.0"
+          unzip -tq "$APK"
+          "$BUILD_TOOLS/zipalign" -c -v 4 "$APK" | tail -n 10
+          "$BUILD_TOOLS/apksigner" verify --verbose --min-sdk-version 24 --print-certs "$APK" | tee apksigner-verify.log
+          grep -q "Verified using v1 scheme (JAR signing): true" apksigner-verify.log
+          grep -q "Verified using v2 scheme (APK Signature Scheme v2): true" apksigner-verify.log
+          grep -q "Verified using v3 scheme (APK Signature Scheme v3): true" apksigner-verify.log
+          jarsigner -verify "$APK"
+          python3 tool/verify_apk.py "$APK"
 
       - name: Upload APK build artifact
         uses: actions/upload-artifact@v4
@@ -62,7 +122,6 @@ jobs:
           name: HisabMate-v${{ env.APP_VERSION }}-apk
           path: |
             HisabMate-v${{ env.APP_VERSION }}.apk
-            app-release.apk
             SHA256SUMS.txt
           if-no-files-found: error
 
@@ -74,7 +133,6 @@ jobs:
           generate_release_notes: true
           files: |
             HisabMate-v${{ env.APP_VERSION }}.apk
-            app-release.apk
             SHA256SUMS.txt
 
       - name: Update latest-main GitHub Release APK (on push to main)
@@ -86,5 +144,4 @@ jobs:
           generate_release_notes: true
           files: |
             HisabMate-v${{ env.APP_VERSION }}.apk
-            app-release.apk
             SHA256SUMS.txt

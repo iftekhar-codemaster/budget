@@ -1,7 +1,15 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     // The Flutter Gradle Plugin must be applied after the Android and Kotlin Gradle plugins.
     id("dev.flutter.flutter-gradle-plugin")
+}
+
+val keystorePropertiesFile = rootProject.file("key.properties")
+val keystoreProperties = Properties()
+if (keystorePropertiesFile.exists()) {
+    keystorePropertiesFile.inputStream().use { keystoreProperties.load(it) }
 }
 
 android {
@@ -30,11 +38,63 @@ android {
         versionName = flutter.versionName
     }
 
+    signingConfigs {
+        getByName("debug") {
+            enableV1Signing = true
+            enableV2Signing = true
+            enableV3Signing = true
+            enableV4Signing = false
+        }
+        create("release") {
+            val storeFilePath =
+                keystoreProperties.getProperty("storeFile")
+                    ?: System.getenv("ANDROID_KEYSTORE_PATH")
+            if (!storeFilePath.isNullOrBlank()) {
+                storeFile = file(storeFilePath)
+                storePassword =
+                    keystoreProperties.getProperty("storePassword")
+                        ?: System.getenv("ANDROID_KEYSTORE_PASSWORD")
+                keyAlias =
+                    keystoreProperties.getProperty("keyAlias")
+                        ?: System.getenv("ANDROID_KEY_ALIAS")
+                keyPassword =
+                    keystoreProperties.getProperty("keyPassword")
+                        ?: System.getenv("ANDROID_KEY_PASSWORD")
+            }
+            enableV1Signing = true
+            enableV2Signing = true
+            enableV3Signing = true
+            enableV4Signing = false
+        }
+    }
+
     buildTypes {
         release {
-            // TODO: Add your own signing config for the release build.
-            // Signing with the debug keys for now, so `flutter run --release` works.
-            signingConfig = signingConfigs.getByName("debug")
+            val hasReleaseKeystore =
+                !keystoreProperties.getProperty("storeFile").isNullOrBlank() ||
+                    !System.getenv("ANDROID_KEYSTORE_PATH").isNullOrBlank()
+            signingConfig =
+                if (hasReleaseKeystore) {
+                    signingConfigs.getByName("release")
+                } else {
+                    signingConfigs.getByName("debug")
+                }
+        }
+    }
+
+    dependenciesInfo {
+        // Exclude proprietary Play Store encrypted dependency metadata block (0x504b4453)
+        // from the APK Signing Block for clean, portable APK verification & signing.
+        includeInApk = false
+        includeInBundle = false
+    }
+
+    packaging {
+        jniLibs {
+            // Compress native .so libraries (extractNativeLibs=true) so AGP does not inject
+            // 8KB-16KB zero-filled (\x00\x00\x00\x00) LFH extra-field padding blocks that
+            // break third-party ZIP/APK signers and bloat the standalone APK.
+            useLegacyPackaging = true
         }
     }
 }
