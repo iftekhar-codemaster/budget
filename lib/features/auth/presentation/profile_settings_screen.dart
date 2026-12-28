@@ -12,11 +12,18 @@ import '../../../core/theme/app_theme.dart';
 import '../../../core/utils/id_generator.dart';
 import '../../../core/widgets/app_toast.dart';
 import '../../../data/mock/hostel_seed_data.dart';
+import '../../../data/neon/neon_sync_store.dart';
 import '../../../data/providers/repository_providers.dart';
 import '../../../domain/models/app_user.dart';
+import '../../../domain/models/wallet.dart';
 
-/// Hostel ID (`shortCode`), 1-on-1 QR Friend Connect, Receipt Numbers,
-/// Nightly Local Reminder, and Account Sign-Out settings.
+/// Unified Profile & Settings Hub (5th bottom navigation tab at `/profile`):
+/// - Hostel ID (`shortCode`) & 1-on-1 QR Friend Connect
+/// - Appearance (persisted Light / Dark / System ThemeMode)
+/// - Preferences (Default Wallet, Budget & Cycle, Re-run Setup Wizard)
+/// - Nightly Anti-Forgetting Reminder toggle & time picker
+/// - Profile & Receipt Payment Numbers
+/// - Neon Cloud Sync Status / Demo Mode CTA & Sign Out confirmation dialog
 class ProfileSettingsScreen extends ConsumerWidget {
   const ProfileSettingsScreen({super.key});
 
@@ -62,7 +69,25 @@ class ProfileSettingsScreen extends ConsumerWidget {
       AppToast.show(
         context,
         message: 'Nightly reminder set for $label',
-        clearFloatingNav: false,
+        clearFloatingNav: true,
+      );
+    }
+  }
+
+  Future<void> _selectDefaultWallet(
+    BuildContext context,
+    WidgetRef ref,
+    AppUser user,
+    Wallet wallet,
+  ) async {
+    if (user.defaultWalletId == wallet.id) return;
+    final updated = user.copyWith(defaultWalletId: wallet.id);
+    await ref.read(authRepositoryProvider).updateProfile(updated);
+    if (context.mounted) {
+      AppToast.show(
+        context,
+        message: 'Default wallet set to ${wallet.name}',
+        clearFloatingNav: true,
       );
     }
   }
@@ -74,6 +99,7 @@ class ProfileSettingsScreen extends ConsumerWidget {
   ) async {
     await showModalBottomSheet<void>(
       context: context,
+      useRootNavigator: true,
       isScrollControlled: true,
       useSafeArea: true,
       showDragHandle: true,
@@ -81,7 +107,29 @@ class ProfileSettingsScreen extends ConsumerWidget {
     );
   }
 
-  Future<void> _handleSignOut(BuildContext context, WidgetRef ref) async {
+  Future<void> _confirmAndSignOut(BuildContext context, WidgetRef ref) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      useRootNavigator: true,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Sign Out of HisabMate?'),
+        content: const Text(
+          'Your synced Neon ledger stays safe in the cloud. You can sign back in anytime.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: const Text('Sign Out'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true) return;
+
     ref.read(demoModeOverrideProvider.notifier).setEnabled(false);
     await ref.read(authRepositoryProvider).signOut();
     if (context.mounted) {
@@ -93,10 +141,45 @@ class ProfileSettingsScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final env = ref.watch(appEnvironmentProvider);
     final demoOverride = ref.watch(demoModeOverrideProvider);
-    final user = switch (ref.watch(currentUserProvider)) {
-      AsyncData(:final value) when value != null => value,
-      _ => HostelSeedData.demoUser,
+    final isDemoActive = env.isDemoMode || demoOverride;
+    final themeMode = ref.watch(themeModeProvider);
+    final syncStatus = switch (ref.watch(syncStatusProvider)) {
+      AsyncData(:final value) => value,
+      _ => const SyncStatusSnapshot(),
     };
+    final wallets = switch (ref.watch(walletsStreamProvider)) {
+      AsyncData(:final value) => value.where((w) => !w.isArchived).toList(),
+      _ => const <Wallet>[],
+    };
+
+    final authUser = switch (ref.watch(currentUserProvider)) {
+      AsyncData(:final value) => value,
+      _ => null,
+    };
+
+    if (authUser == null && !isDemoActive) {
+      return Scaffold(
+        appBar: AppBar(title: const Text('Profile & Settings')),
+        body: Center(
+          child: Padding(
+            padding: const EdgeInsets.all(24),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Text('Sign in to manage your HisabMate profile & sync.'),
+                const SizedBox(height: 12),
+                FilledButton(
+                  onPressed: () => context.go('/auth'),
+                  child: const Text('Sign In with Neon'),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
+
+    final user = authUser ?? HostelSeedData.demoUser;
 
     final qrPayload = IdGenerator.buildConnectQrPayload(
       uid: user.uid,
@@ -116,8 +199,18 @@ class ProfileSettingsScreen extends ConsumerWidget {
     final warningColor = AppColors.warningFor(brightness);
     final deboColor = AppColors.deboFor(brightness);
 
+    final syncSubtitle = switch (syncStatus.state) {
+      SyncState.syncing => 'Syncing with Neon Cloud...',
+      SyncState.synced => 'Synced with Neon Cloud',
+      SyncState.offlinePending =>
+        'Offline (${syncStatus.pendingMutations} pending change${syncStatus.pendingMutations == 1 ? '' : 's'})',
+      SyncState.error => syncStatus.errorMessage ?? 'Sync attention needed',
+      SyncState.idle =>
+        isDemoActive ? 'Local seeded Hostel Demo data' : 'Connected to Neon Cloud',
+    };
+
     return Scaffold(
-      appBar: AppBar(title: const Text('Hostel ID, QR & Reminders')),
+      appBar: AppBar(title: const Text('Profile & Settings')),
       body: SafeArea(
         top: false,
         child: LayoutBuilder(
@@ -127,270 +220,479 @@ class ProfileSettingsScreen extends ConsumerWidget {
               (constraints.maxWidth - 680.0) / 2,
             );
 
-            return ListView(
-              padding: EdgeInsets.fromLTRB(
-                horizontalPadding,
-                12,
-                horizontalPadding,
-                36,
-              ),
-              children: [
-                Card(
-                  child: Padding(
-                    padding: const EdgeInsets.all(20),
-                    child: Column(
-                      children: [
-                        Text(
-                          user.displayName,
-                          textAlign: TextAlign.center,
-                          style: theme.textTheme.titleLarge?.copyWith(
-                            fontWeight: FontWeight.w800,
-                          ),
-                        ),
-                        const SizedBox(height: 6),
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 12,
-                            vertical: 5,
-                          ),
-                          decoration: BoxDecoration(
-                            color: brightness == Brightness.light
-                                ? AppColors.primaryContainerLight
-                                : AppColors.primaryContainerDark,
-                            borderRadius: BorderRadius.circular(999),
-                            border: Border.all(
-                              color: accentColor.withAlpha(75),
-                            ),
-                          ),
-                          child: Text(
-                            'Hostel Connect Code: ${user.shortCode}',
-                            style: AppTheme.textStyle(
-                              fontSize: 12.5,
-                              fontWeight: FontWeight.w700,
-                              fontFeatures: AppColors.tabularFigures,
-                              color: accentColor,
-                            ),
-                          ),
-                        ),
-                        const SizedBox(height: 16),
-                        Container(
-                          padding: const EdgeInsets.all(14),
-                          decoration: BoxDecoration(
-                            color: Colors.white,
-                            borderRadius: BorderRadius.circular(24),
-                            border: Border.all(
-                              color: AppColors.lightHairlineBorder,
-                            ),
-                          ),
-                          child: QrImageView(
-                            data: qrPayload,
-                            size: 176,
-                          ),
-                        ),
-                        const SizedBox(height: 16),
-                        Wrap(
-                          spacing: 10,
-                          runSpacing: 10,
-                          alignment: WrapAlignment.center,
-                          children: [
-                            OutlinedButton.icon(
-                              onPressed: () {
-                                Clipboard.setData(
-                                  ClipboardData(text: user.shortCode),
-                                );
-                                AppToast.show(
-                                  context,
-                                  message:
-                                      'Copied Hostel Code ${user.shortCode}',
-                                  clearFloatingNav: false,
-                                );
-                              },
-                              icon: const Icon(Icons.copy_rounded, size: 18),
-                              label: Text('Copy Code (${user.shortCode})'),
-                            ),
-                            FilledButton.icon(
-                              onPressed: () =>
-                                  context.push('/settings/scan-qr'),
-                              icon: const Icon(
-                                Icons.qr_code_scanner_rounded,
-                                size: 18,
-                              ),
-                              label: const Text('Scan Roommate QR'),
-                            ),
-                          ],
-                        ),
-                      ],
-                    ),
-                  ),
+            return RefreshIndicator(
+              onRefresh: () => ref.read(syncRefreshProvider)(),
+              child: SingleChildScrollView(
+                physics: const AlwaysScrollableScrollPhysics(),
+                padding: EdgeInsets.fromLTRB(
+                  horizontalPadding,
+                  12,
+                  horizontalPadding,
+                  116,
                 ),
-                const SizedBox(height: 14),
-                Card(
-                  child: Column(
-                    children: [
-                      SwitchListTile(
-                        value: user.nightlyReminderEnabled,
-                        title: const Text(
-                          'Nightly Anti-Forgetting Reminder',
-                          style: TextStyle(fontWeight: FontWeight.w600),
-                        ),
-                        subtitle: Text(
-                          user.nightlyReminderEnabled
-                              ? 'Daily at $reminderTimeLabel: "Forgot any ৳40/৳50 today?"'
-                              : 'Reminders paused — tap to enable daily check-in',
-                        ),
-                        onChanged: (enabled) =>
-                            _toggleReminder(context, ref, user, enabled),
-                      ),
-                      const Divider(height: 1),
-                      ListTile(
-                        leading: Icon(
-                          Icons.schedule_rounded,
-                          color: accentColor,
-                        ),
-                        title: const Text('Reminder Time'),
-                        subtitle: Text(
-                          reminderTimeLabel,
-                          style: const TextStyle(
-                            fontFeatures: AppColors.tabularFigures,
-                          ),
-                        ),
-                        trailing: TextButton(
-                          onPressed: () =>
-                              _pickReminderTime(context, ref, user),
-                          child: const Text('Change'),
-                        ),
-                        onTap: () => _pickReminderTime(context, ref, user),
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 14),
-                Card(
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 6),
-                    child: Column(
-                      children: [
-                        ListTile(
-                          leading: const Icon(Icons.person_outline_rounded),
-                          title: const Text('Display Name'),
-                          subtitle: Text(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                  // 1. Hostel ID & QR Connect Card
+                  Card(
+                    child: Padding(
+                      padding: const EdgeInsets.all(20),
+                      child: Column(
+                        children: [
+                          Text(
                             user.displayName,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                        ),
-                        const Divider(height: 1),
-                        ListTile(
-                          leading: const Icon(Icons.phone_outlined),
-                          title: const Text('Phone Number'),
-                          subtitle: Text(
-                            user.phoneNormalized ?? 'Not set',
-                            style: const TextStyle(
-                              fontFeatures: AppColors.tabularFigures,
+                            textAlign: TextAlign.center,
+                            style: theme.textTheme.titleLarge?.copyWith(
+                              fontWeight: FontWeight.w800,
                             ),
                           ),
-                        ),
-                        const Divider(height: 1),
-                        ListTile(
-                          leading: const Icon(
-                            Icons.phone_android_rounded,
-                            color: AppColors.bkashPink,
-                          ),
-                          title: const Text('Receipt bKash Number'),
-                          subtitle: Text(
-                            user.bkashNumber ?? 'Not set',
-                            style: const TextStyle(
-                              fontFeatures: AppColors.tabularFigures,
+                          const SizedBox(height: 6),
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 12,
+                              vertical: 5,
                             ),
-                          ),
-                        ),
-                        const Divider(height: 1),
-                        ListTile(
-                          leading: const Icon(
-                            Icons.account_balance_wallet_outlined,
-                            color: AppColors.nagadOrange,
-                          ),
-                          title: const Text('Receipt Nagad Number'),
-                          subtitle: Text(
-                            user.nagadNumber ?? 'Not set',
-                            style: const TextStyle(
-                              fontFeatures: AppColors.tabularFigures,
+                            decoration: BoxDecoration(
+                              color: brightness == Brightness.light
+                                  ? AppColors.primaryContainerLight
+                                  : AppColors.primaryContainerDark,
+                              borderRadius: BorderRadius.circular(999),
+                              border: Border.all(
+                                color: accentColor.withAlpha(75),
+                              ),
                             ),
-                          ),
-                        ),
-                        Padding(
-                          padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
-                          child: SizedBox(
-                            width: double.infinity,
-                            child: OutlinedButton.icon(
-                              onPressed: () =>
-                                  _openEditProfileSheet(context, ref, user),
-                              icon: const Icon(Icons.edit_rounded),
-                              label: const Text(
-                                'Edit Profile & Payment Numbers',
+                            child: Text(
+                              'Hostel Connect Code: ${user.shortCode}',
+                              style: AppTheme.textStyle(
+                                fontSize: 12.5,
+                                fontWeight: FontWeight.w700,
+                                fontFeatures: AppColors.tabularFigures,
+                                color: accentColor,
                               ),
                             ),
                           ),
+                          const SizedBox(height: 16),
+                          Container(
+                            padding: const EdgeInsets.all(14),
+                            decoration: BoxDecoration(
+                              color: Colors.white,
+                              borderRadius: BorderRadius.circular(24),
+                              border: Border.all(
+                                color: AppColors.lightHairlineBorder,
+                              ),
+                            ),
+                            child: QrImageView(
+                              data: qrPayload,
+                              size: 176,
+                            ),
+                          ),
+                          const SizedBox(height: 16),
+                          Wrap(
+                            spacing: 10,
+                            runSpacing: 10,
+                            alignment: WrapAlignment.center,
+                            children: [
+                              OutlinedButton.icon(
+                                onPressed: () {
+                                  Clipboard.setData(
+                                    ClipboardData(text: user.shortCode),
+                                  );
+                                  AppToast.show(
+                                    context,
+                                    message:
+                                        'Copied Hostel Code ${user.shortCode}',
+                                    clearFloatingNav: true,
+                                  );
+                                },
+                                icon: const Icon(Icons.copy_rounded, size: 18),
+                                label: Text('Copy Code (${user.shortCode})'),
+                              ),
+                              FilledButton.icon(
+                                onPressed: () =>
+                                    context.push('/profile/scan-qr'),
+                                icon: const Icon(
+                                  Icons.qr_code_scanner_rounded,
+                                  size: 18,
+                                ),
+                                label: const Text('Scan Roommate QR'),
+                              ),
+                            ],
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 14),
+
+                  // 2. Appearance (Persisted Theme Mode)
+                  Card(
+                    child: Padding(
+                      padding: const EdgeInsets.all(16),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Appearance',
+                            style: theme.textTheme.titleSmall?.copyWith(
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                          const SizedBox(height: 10),
+                          SizedBox(
+                            width: double.infinity,
+                            child: SegmentedButton<ThemeMode>(
+                              showSelectedIcon: false,
+                              segments: const <ButtonSegment<ThemeMode>>[
+                                ButtonSegment<ThemeMode>(
+                                  value: ThemeMode.light,
+                                  label: Text(
+                                    'Light',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                  icon: Icon(
+                                    Icons.light_mode_outlined,
+                                    size: 16,
+                                  ),
+                                ),
+                                ButtonSegment<ThemeMode>(
+                                  value: ThemeMode.dark,
+                                  label: Text(
+                                    'Dark',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                  icon: Icon(
+                                    Icons.dark_mode_outlined,
+                                    size: 16,
+                                  ),
+                                ),
+                                ButtonSegment<ThemeMode>(
+                                  value: ThemeMode.system,
+                                  label: Text(
+                                    'System',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                  icon: Icon(
+                                    Icons.settings_brightness_outlined,
+                                    size: 16,
+                                  ),
+                                ),
+                              ],
+                              selected: <ThemeMode>{themeMode},
+                              onSelectionChanged: (selection) {
+                                ref
+                                    .read(themeModeProvider.notifier)
+                                    .setThemeMode(selection.first);
+                              },
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 14),
+
+                  // 3. Preferences: Default Wallet, Budget & Cycle, Setup Wizard
+                  Card(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(16, 14, 16, 8),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                'Default Wallet',
+                                style: theme.textTheme.titleSmall?.copyWith(
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                              const SizedBox(height: 4),
+                              Text(
+                                'Pre-selected when opening Quick Log or 2-Tap Lend.',
+                                style: theme.textTheme.bodySmall,
+                              ),
+                              const SizedBox(height: 10),
+                              if (wallets.isEmpty)
+                                Text(
+                                  'No active wallets yet.',
+                                  style: theme.textTheme.bodySmall,
+                                )
+                              else
+                                Wrap(
+                                  spacing: 8,
+                                  runSpacing: 8,
+                                  children: [
+                                    for (final wallet in wallets)
+                                      ChoiceChip(
+                                        key: ValueKey<String>(
+                                          'default_wallet_${wallet.id}',
+                                        ),
+                                        label: Text(wallet.name),
+                                        selected:
+                                            user.defaultWalletId == wallet.id,
+                                        onSelected: (_) => _selectDefaultWallet(
+                                          context,
+                                          ref,
+                                          user,
+                                          wallet,
+                                        ),
+                                      ),
+                                  ],
+                                ),
+                            ],
+                          ),
+                        ),
+                        const Divider(height: 1),
+                        ListTile(
+                          leading: Icon(
+                            Icons.pie_chart_outline_rounded,
+                            color: accentColor,
+                          ),
+                          title: const Text('Budget & Cycle Settings'),
+                          subtitle: Text(
+                            'Cycle resets on Day ${user.budgetCycleStartDay} of each month',
+                          ),
+                          trailing: const Icon(Icons.chevron_right_rounded),
+                          onTap: () => context.go('/budget'),
+                        ),
+                        const Divider(height: 1),
+                        ListTile(
+                          leading: Icon(
+                            Icons.auto_fix_high_rounded,
+                            color: accentColor,
+                          ),
+                          title: const Text('Re-run Setup Wizard'),
+                          subtitle: const Text(
+                            'Update profile, wallet opening balances, and budget',
+                          ),
+                          trailing: const Icon(Icons.chevron_right_rounded),
+                          onTap: () {
+                            ScaffoldMessenger.maybeOf(context)?.clearSnackBars();
+                            context.go('/setup?rerun=true');
+                          },
                         ),
                       ],
                     ),
                   ),
-                ),
-                const SizedBox(height: 14),
-                Card(
-                  child: Padding(
-                    padding: const EdgeInsets.all(16),
+                  const SizedBox(height: 14),
+
+                  // 4. Nightly Anti-Forgetting Reminder (single SwitchListTile)
+                  Card(
                     child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        Row(
-                          children: [
-                            Icon(
-                              env.isDemoMode || demoOverride
-                                  ? Icons.science_outlined
-                                  : Icons.cloud_done_outlined,
-                              color: env.isDemoMode || demoOverride
-                                  ? warningColor
-                                  : accentColor,
+                        SwitchListTile(
+                          value: user.nightlyReminderEnabled,
+                          title: const Text(
+                            'Nightly Anti-Forgetting Reminder',
+                            style: TextStyle(fontWeight: FontWeight.w600),
+                          ),
+                          subtitle: Text(
+                            user.nightlyReminderEnabled
+                                ? 'Daily at $reminderTimeLabel: "Forgot any ৳40/৳50 today?"'
+                                : 'Reminders paused — tap to enable daily check-in',
+                          ),
+                          onChanged: (enabled) =>
+                              _toggleReminder(context, ref, user, enabled),
+                        ),
+                        const Divider(height: 1),
+                        ListTile(
+                          leading: Icon(
+                            Icons.schedule_rounded,
+                            color: accentColor,
+                          ),
+                          title: const Text('Reminder Time'),
+                          subtitle: Text(
+                            reminderTimeLabel,
+                            style: const TextStyle(
+                              fontFeatures: AppColors.tabularFigures,
                             ),
-                            const SizedBox(width: 10),
-                            Expanded(
-                              child: Text(
-                                env.isDemoMode || demoOverride
-                                    ? 'Active Mode: Hostel Demo Mode'
-                                    : 'Active Mode: Firebase Spark Sync',
-                                style: const TextStyle(
-                                  fontWeight: FontWeight.w600,
+                          ),
+                          trailing: TextButton(
+                            onPressed: () =>
+                                _pickReminderTime(context, ref, user),
+                            child: const Text('Change'),
+                          ),
+                          onTap: () => _pickReminderTime(context, ref, user),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 14),
+
+                  // 5. Profile & Receipt Payment Numbers
+                  Card(
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 6),
+                      child: Column(
+                        children: [
+                          ListTile(
+                            leading: const Icon(Icons.person_outline_rounded),
+                            title: const Text('Display Name'),
+                            subtitle: Text(
+                              user.displayName,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                          const Divider(height: 1),
+                          ListTile(
+                            leading: const Icon(Icons.phone_outlined),
+                            title: const Text('Phone Number'),
+                            subtitle: Text(
+                              user.phoneNormalized ?? 'Not set',
+                              style: const TextStyle(
+                                fontFeatures: AppColors.tabularFigures,
+                              ),
+                            ),
+                          ),
+                          const Divider(height: 1),
+                          ListTile(
+                            leading: const Icon(
+                              Icons.phone_android_rounded,
+                              color: AppColors.bkashPink,
+                            ),
+                            title: const Text('Receipt bKash Number'),
+                            subtitle: Text(
+                              user.bkashNumber ?? 'Not set',
+                              style: const TextStyle(
+                                fontFeatures: AppColors.tabularFigures,
+                              ),
+                            ),
+                          ),
+                          const Divider(height: 1),
+                          ListTile(
+                            leading: const Icon(
+                              Icons.account_balance_wallet_outlined,
+                              color: AppColors.nagadOrange,
+                            ),
+                            title: const Text('Receipt Nagad Number'),
+                            subtitle: Text(
+                              user.nagadNumber ?? 'Not set',
+                              style: const TextStyle(
+                                fontFeatures: AppColors.tabularFigures,
+                              ),
+                            ),
+                          ),
+                          Padding(
+                            padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+                            child: SizedBox(
+                              width: double.infinity,
+                              child: OutlinedButton.icon(
+                                onPressed: () =>
+                                    _openEditProfileSheet(context, ref, user),
+                                icon: const Icon(Icons.edit_rounded),
+                                label: const Text(
+                                  'Edit Profile & Payment Numbers',
                                 ),
                               ),
                             ),
-                          ],
-                        ),
-                        const SizedBox(height: 12),
-                        OutlinedButton.icon(
-                          onPressed: () => _handleSignOut(context, ref),
-                          icon: Icon(
-                            Icons.logout_rounded,
-                            color: deboColor,
                           ),
-                          label: Text(
-                            'Sign Out',
-                            style: TextStyle(
-                              color: deboColor,
-                              fontWeight: FontWeight.w700,
-                            ),
-                          ),
-                          style: OutlinedButton.styleFrom(
-                            side: BorderSide(
-                              color: deboColor.withAlpha(120),
-                            ),
-                          ),
-                        ),
-                      ],
+                        ],
+                      ),
                     ),
                   ),
+                  const SizedBox(height: 14),
+
+                  // 6. Neon Cloud Sync & Account Actions
+                  Card(
+                    child: Padding(
+                      padding: const EdgeInsets.all(16),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Row(
+                            children: [
+                              Icon(
+                                isDemoActive
+                                    ? Icons.science_outlined
+                                    : Icons.cloud_done_outlined,
+                                color: isDemoActive ? warningColor : accentColor,
+                              ),
+                              const SizedBox(width: 10),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      isDemoActive
+                                          ? 'Active Mode: Hostel Demo Mode'
+                                          : 'Active Mode: Neon Cloud Sync',
+                                      style: const TextStyle(
+                                        fontWeight: FontWeight.w700,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 2),
+                                    Text(
+                                      syncSubtitle,
+                                      style: theme.textTheme.bodySmall,
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              if (!isDemoActive)
+                                TextButton.icon(
+                                  onPressed: () async {
+                                    await ref.read(syncRefreshProvider)();
+                                    if (context.mounted) {
+                                      AppToast.show(
+                                        context,
+                                        message: 'Neon sync complete',
+                                        clearFloatingNav: true,
+                                      );
+                                    }
+                                  },
+                                  icon: const Icon(
+                                    Icons.sync_rounded,
+                                    size: 18,
+                                  ),
+                                  label: const Text('Sync Now'),
+                                ),
+                            ],
+                          ),
+                          if (isDemoActive) ...[
+                            const SizedBox(height: 12),
+                            FilledButton.tonalIcon(
+                              onPressed: () {
+                                ref
+                                    .read(demoModeOverrideProvider.notifier)
+                                    .setEnabled(false);
+                                context.go('/auth');
+                              },
+                              icon: const Icon(Icons.cloud_upload_outlined),
+                              label: const Text('Sign In with Neon'),
+                            ),
+                          ],
+                          const SizedBox(height: 12),
+                          OutlinedButton.icon(
+                            onPressed: () => _confirmAndSignOut(context, ref),
+                            icon: Icon(
+                              Icons.logout_rounded,
+                              color: deboColor,
+                            ),
+                            label: Text(
+                              'Sign Out',
+                              style: TextStyle(
+                                color: deboColor,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                            style: OutlinedButton.styleFrom(
+                              side: BorderSide(
+                                color: deboColor.withAlpha(120),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
                 ),
-              ],
+              ),
             );
           },
         ),

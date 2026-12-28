@@ -138,7 +138,7 @@ void main() {
     (
       'ProfileSettingsScreen',
       () => const ProfileSettingsScreen(),
-      ['Hostel ID, QR & Reminders'],
+      ['Profile & Settings'],
       ['Edit Profile & Payment Numbers'],
     ),
     (

@@ -46,3 +46,11 @@ app.*.map.json
 
 # Widget Preview related
 .widget_preview/
+
+# Environment / secrets (Neon, local configs)
+.env
+.env.*
+!.env.example
+
+.neon
+node_modules/

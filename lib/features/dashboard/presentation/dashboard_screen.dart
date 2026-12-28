@@ -32,6 +32,7 @@ class DashboardScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final env = ref.watch(appEnvironmentProvider);
+    final demoOverride = ref.watch(demoModeOverrideProvider);
     final debtSummary = ref.watch(debtSummaryProvider);
     final uid = ref.watch(activeUidProvider);
     final currentUser = switch (ref.watch(currentUserProvider)) {
@@ -107,7 +108,7 @@ class DashboardScreen extends ConsumerWidget {
                 overflow: TextOverflow.ellipsis,
               ),
             ),
-            if (env.isDemoMode) ...[
+            if (env.isDemoMode || demoOverride) ...[
               const SizedBox(width: 8),
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
@@ -143,7 +144,7 @@ class DashboardScreen extends ConsumerWidget {
           _HeaderIconCircle(
             tooltip: 'Profile, QR & Nightly Reminder',
             icon: Icons.qr_code_2_rounded,
-            onPressed: () => context.push('/settings'),
+            onPressed: () => context.go('/profile'),
           ),
           const SizedBox(width: 16),
         ],
@@ -174,7 +175,60 @@ class DashboardScreen extends ConsumerWidget {
                   border: Border.all(color: hairline, width: 1),
                   boxShadow: isDark ? null : AppColors.lightCardShadow,
                 ),
-                child: Column(
+                child: topSummaries.isEmpty
+                    ? InkWell(
+                        onTap: () => context.go('/lending'),
+                        child: Padding(
+                          padding: const EdgeInsets.all(18),
+                          child: Row(
+                            children: [
+                              Container(
+                                width: 42,
+                                height: 42,
+                                decoration: BoxDecoration(
+                                  color: surfaceContainer,
+                                  shape: BoxShape.circle,
+                                ),
+                                child: Icon(
+                                  Icons.person_add_alt_1_rounded,
+                                  color: theme.colorScheme.onSurfaceVariant,
+                                ),
+                              ),
+                              const SizedBox(width: 12),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      'No roommates tracked yet',
+                                      style: AppTheme.textStyle(
+                                        fontSize: 14,
+                                        fontWeight: FontWeight.w700,
+                                        color: theme.colorScheme.onSurface,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 2),
+                                    Text(
+                                      'Tap to add an offline friend or link by Hostel Code',
+                                      style: AppTheme.textStyle(
+                                        fontSize: 12,
+                                        fontWeight: FontWeight.w500,
+                                        color:
+                                            theme.colorScheme.onSurfaceVariant,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              Icon(
+                                Icons.chevron_right_rounded,
+                                color: theme.colorScheme.onSurfaceVariant,
+                              ),
+                            ],
+                          ),
+                        ),
+                      )
+                    : Column(
                   children: [
                     for (var i = 0; i < topSummaries.length; i++) ...[
                       if (i > 0)
@@ -385,71 +439,74 @@ class DashboardScreen extends ConsumerWidget {
                   ],
                 );
 
-          return ListView(
-            padding: EdgeInsets.fromLTRB(
-              horizontalPadding,
-              8,
-              horizontalPadding,
-              116,
-            ),
-            children: [
-              const NetWorthHeroCard(),
-              const SizedBox(height: 14),
-
-              if (pendingEntries.isNotEmpty) ...[
-                for (var i = 0; i < pendingEntries.length; i++) ...[
-                  if (i > 0) const SizedBox(height: 10),
-                  CounterpartyResolutionCard(
-                    key: ValueKey<String>(
-                      'dashboard_pending_${pendingEntries[i].id}',
-                    ),
-                    entry: pendingEntries[i],
-                    currentUid: uid,
-                    clearFloatingNav: true,
-                  ),
-                ],
+          return RefreshIndicator(
+            onRefresh: () => ref.read(syncRefreshProvider)(),
+            child: ListView(
+              padding: EdgeInsets.fromLTRB(
+                horizontalPadding,
+                8,
+                horizontalPadding,
+                116,
+              ),
+              children: [
+                const NetWorthHeroCard(),
                 const SizedBox(height: 14),
-              ],
 
-              _QuickActionBar(
-                onLend: () => context.go('/lending'),
-                onTransfer: () => context.go('/wallets'),
-                onScanQr: () => context.push('/settings/scan-qr'),
-                onSpending: () => context.go('/budget'),
-                cardSurface: cardSurface,
-                hairline: hairline,
-                isDark: isDark,
-              ),
-              const SizedBox(height: 14),
-
-              const TwoTapRoommateBar(),
-              const SizedBox(height: 18),
-
-              if (isWide && activityFeed.isNotEmpty)
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Expanded(child: balancesSection),
-                    const SizedBox(width: 16),
-                    Expanded(child: activitySection),
+                if (pendingEntries.isNotEmpty) ...[
+                  for (var i = 0; i < pendingEntries.length; i++) ...[
+                    if (i > 0) const SizedBox(height: 10),
+                    CounterpartyResolutionCard(
+                      key: ValueKey<String>(
+                        'dashboard_pending_${pendingEntries[i].id}',
+                      ),
+                      entry: pendingEntries[i],
+                      currentUid: uid,
+                      clearFloatingNav: true,
+                    ),
                   ],
-                )
-              else ...[
-                balancesSection,
-                if (activityFeed.isNotEmpty) ...[
-                  const SizedBox(height: 18),
-                  activitySection,
+                  const SizedBox(height: 14),
                 ],
-              ],
-              const SizedBox(height: 18),
 
-              _WeeklySpendingCard(
-                transactions: transactions,
-                cardSurface: cardSurface,
-                hairline: hairline,
-                isDark: isDark,
-              ),
-            ],
+                _QuickActionBar(
+                  onLend: () => context.go('/lending'),
+                  onTransfer: () => context.go('/wallets'),
+                  onScanQr: () => context.push('/profile/scan-qr'),
+                  onSpending: () => context.go('/budget'),
+                  cardSurface: cardSurface,
+                  hairline: hairline,
+                  isDark: isDark,
+                ),
+                const SizedBox(height: 14),
+
+                const TwoTapRoommateBar(),
+                const SizedBox(height: 18),
+
+                if (isWide && activityFeed.isNotEmpty)
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Expanded(child: balancesSection),
+                      const SizedBox(width: 16),
+                      Expanded(child: activitySection),
+                    ],
+                  )
+                else ...[
+                  balancesSection,
+                  if (activityFeed.isNotEmpty) ...[
+                    const SizedBox(height: 18),
+                    activitySection,
+                  ],
+                ],
+                const SizedBox(height: 18),
+
+                _WeeklySpendingCard(
+                  transactions: transactions,
+                  cardSurface: cardSurface,
+                  hairline: hairline,
+                  isDark: isDark,
+                ),
+              ],
+            ),
           );
         },
       ),

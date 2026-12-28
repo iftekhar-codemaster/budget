@@ -11,6 +11,7 @@ import '../../features/budget/presentation/budget_screen.dart';
 import '../../features/dashboard/presentation/dashboard_screen.dart';
 import '../../features/lending/presentation/contact_ledger_screen.dart';
 import '../../features/lending/presentation/lending_screen.dart';
+import '../../features/onboarding/presentation/setup_wizard_screen.dart';
 import '../../features/shell/app_shell_screen.dart';
 import '../../features/wallets/presentation/wallets_screen.dart';
 import '../config/app_environment.dart';
@@ -57,16 +58,28 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         _ => null,
       };
 
-      final isAuthRoute = state.matchedLocation == '/auth';
+      final location = state.matchedLocation;
+      final isAuthRoute = location == '/auth';
+      final isSetupRoute = location == '/setup';
+      final isSetupRerun = state.uri.queryParameters['rerun'] == 'true';
+      final isLiveSession = env.isLiveMode && !demoOverride;
 
-      if (env.backendMode == BackendMode.firebaseLive &&
-          !demoOverride &&
-          user == null) {
+      if (isLiveSession && user == null) {
         return isAuthRoute ? null : '/auth';
+      }
+
+      if (isLiveSession && user != null && !user.onboardingCompleted) {
+        return isSetupRoute ? null : '/setup';
       }
 
       if (isAuthRoute && (user != null || demoOverride)) {
         return '/dashboard';
+      }
+
+      if (isSetupRoute && !isSetupRerun) {
+        if (!isLiveSession || (user != null && user.onboardingCompleted)) {
+          return '/dashboard';
+        }
       }
 
       return null;
@@ -119,6 +132,21 @@ final appRouterProvider = Provider<GoRouter>((ref) {
               ),
             ],
           ),
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: '/profile',
+                builder: (context, state) => const ProfileSettingsScreen(),
+                routes: [
+                  GoRoute(
+                    path: 'scan-qr',
+                    parentNavigatorKey: _rootNavigatorKey,
+                    builder: (context, state) => const QrScanScreen(),
+                  ),
+                ],
+              ),
+            ],
+          ),
         ],
       ),
       GoRoute(
@@ -127,14 +155,20 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         builder: (context, state) => const AuthScreen(),
       ),
       GoRoute(
-        path: '/settings',
+        path: '/setup',
         parentNavigatorKey: _rootNavigatorKey,
-        builder: (context, state) => const ProfileSettingsScreen(),
+        builder: (context, state) {
+          final isRerun = state.uri.queryParameters['rerun'] == 'true';
+          return SetupWizardScreen(isRerun: isRerun);
+        },
+      ),
+      GoRoute(
+        path: '/settings',
+        redirect: (_, _) => '/profile',
       ),
       GoRoute(
         path: '/settings/scan-qr',
-        parentNavigatorKey: _rootNavigatorKey,
-        builder: (context, state) => const QrScanScreen(),
+        redirect: (_, _) => '/profile/scan-qr',
       ),
     ],
   );

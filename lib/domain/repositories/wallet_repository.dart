@@ -6,6 +6,13 @@ abstract class WalletRepository {
 
   Stream<List<WalletTransaction>> watchTransactions(String uid);
 
+  /// Upserts starter/initial wallets and opening balances (e.g., from Setup Wizard)
+  /// without fabricating income transactions.
+  Future<void> saveInitialWallets({
+    required String uid,
+    required List<Wallet> wallets,
+  });
+
   Future<Wallet> createCustomWallet({
     required String uid,
     required String name,

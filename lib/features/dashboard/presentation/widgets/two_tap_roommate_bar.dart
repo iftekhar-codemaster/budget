@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 
 import '../../../../core/constants/quick_presets.dart';
 import '../../../../core/theme/app_colors.dart';
@@ -29,16 +30,28 @@ class TwoTapRoommateBar extends ConsumerStatefulWidget {
 class _TwoTapRoommateBarState extends ConsumerState<TwoTapRoommateBar> {
   int _selectedPaisa = QuickPresets.instantLendPresetsPaisa[2]; // Default ৳50
   String _selectedWalletId = 'wallet_cash';
+  bool _walletManuallyChosen = false;
   bool _isSubmitting = false;
 
   @override
   Widget build(BuildContext context) {
     final pinnedContacts = ref.watch(pinnedContactsProvider);
     final uid = ref.watch(activeUidProvider);
+    final currentUser = switch (ref.watch(currentUserProvider)) {
+      AsyncData(:final value) => value,
+      _ => null,
+    };
     final wallets = switch (ref.watch(walletsStreamProvider)) {
       AsyncData(:final value) => value.where((w) => !w.isArchived).toList(),
       _ => const <Wallet>[],
     };
+
+    if (!_walletManuallyChosen && currentUser != null) {
+      final preferred = currentUser.defaultWalletId;
+      if (wallets.any((w) => w.id == preferred)) {
+        _selectedWalletId = preferred;
+      }
+    }
 
     final cashWallet = _findWallet(wallets, WalletType.handCash, 'wallet_cash');
     final bkashWallet = _findWallet(wallets, WalletType.bkash, 'wallet_bkash');
@@ -105,8 +118,10 @@ class _TwoTapRoommateBarState extends ConsumerState<TwoTapRoommateBar> {
                   bkashId: bkashId,
                   extraWallets: extraWallets,
                   selectedExtraWallet: selectedExtraWallet,
-                  onSelectWallet: (walletId) =>
-                      setState(() => _selectedWalletId = walletId),
+                  onSelectWallet: (walletId) => setState(() {
+                    _walletManuallyChosen = true;
+                    _selectedWalletId = walletId;
+                  }),
                 ),
               ),
             ],
@@ -138,19 +153,35 @@ class _TwoTapRoommateBarState extends ConsumerState<TwoTapRoommateBar> {
 
           // Horizontal Pinned-Roommate Avatar Strip
           if (pinnedContacts.isEmpty)
-            Container(
-              width: double.infinity,
-              padding: const EdgeInsets.all(12),
-              decoration: BoxDecoration(
-                color: surfaceContainer,
+            Material(
+              color: surfaceContainer,
+              borderRadius: BorderRadius.circular(18),
+              child: InkWell(
                 borderRadius: BorderRadius.circular(18),
-              ),
-              child: Text(
-                'Pin roommates in Khata to enable 2-tap instant lending.',
-                style: AppTheme.textStyle(
-                  fontSize: 12.5,
-                  fontWeight: FontWeight.w500,
-                  color: theme.colorScheme.onSurfaceVariant,
+                onTap: () => context.go('/lending'),
+                child: Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(12),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          'Pin roommates in Khata to enable 2-tap instant lending.',
+                          style: AppTheme.textStyle(
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w500,
+                            color: theme.colorScheme.onSurfaceVariant,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Icon(
+                        Icons.arrow_forward_ios_rounded,
+                        size: 14,
+                        color: theme.colorScheme.onSurfaceVariant,
+                      ),
+                    ],
+                  ),
                 ),
               ),
             )

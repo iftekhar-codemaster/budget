@@ -1031,6 +1031,12 @@ class _DelayedTransferWalletRepo implements WalletRepository {
   }
 
   @override
+  Future<void> saveInitialWallets({
+    required String uid,
+    required List<Wallet> wallets,
+  }) => _inner.saveInitialWallets(uid: uid, wallets: wallets);
+
+  @override
   Future<Wallet> createCustomWallet({
     required String uid,
     required String name,

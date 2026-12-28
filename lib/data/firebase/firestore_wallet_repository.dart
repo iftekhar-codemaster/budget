@@ -192,6 +192,25 @@ class FirestoreWalletRepository implements WalletRepository {
   }
 
   @override
+  Future<void> saveInitialWallets({
+    required String uid,
+    required List<Wallet> wallets,
+  }) async {
+    if (wallets.isEmpty) return;
+    final now = DateTime.now();
+    final batch = _db.batch();
+    final col = _db.collection('users').doc(uid).collection('wallets');
+    for (final wallet in wallets) {
+      batch.set(
+        col.doc(wallet.id),
+        wallet.copyWith(updatedAt: now).toMap(),
+        SetOptions(merge: true),
+      );
+    }
+    await batch.commit();
+  }
+
+  @override
   Future<Wallet> createCustomWallet({
     required String uid,
     required String name,

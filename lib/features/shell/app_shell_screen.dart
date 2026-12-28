@@ -36,6 +36,12 @@ class AppShellScreen extends ConsumerWidget {
       icon: Icons.pie_chart_outline_rounded,
       selectedIcon: Icons.pie_chart_rounded,
     ),
+    _NavDestinationItem(
+      key: ValueKey<String>('nav_profile'),
+      label: 'Profile',
+      icon: Icons.person_outline_rounded,
+      selectedIcon: Icons.person_rounded,
+    ),
   ];
 
   @override
@@ -51,9 +57,12 @@ class AppShellScreen extends ConsumerWidget {
         top: false,
         child: LayoutBuilder(
           builder: (context, constraints) {
-            final isCompact = constraints.maxWidth < 360;
-            final outerHorizontalMargin = isCompact ? 12.0 : 20.0;
-            final innerHorizontalPadding = isCompact ? 8.0 : 10.0;
+            final isUltraCompact = constraints.maxWidth < 340;
+            final isCompact = constraints.maxWidth < 380;
+            final outerHorizontalMargin =
+                isUltraCompact ? 8.0 : (isCompact ? 12.0 : 18.0);
+            final innerHorizontalPadding =
+                isUltraCompact ? 6.0 : (isCompact ? 8.0 : 10.0);
 
             return Padding(
               padding: EdgeInsets.fromLTRB(
@@ -65,7 +74,7 @@ class AppShellScreen extends ConsumerWidget {
               child: Center(
                 heightFactor: 1,
                 child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 420),
+                  constraints: const BoxConstraints(maxWidth: 460),
                   child: Container(
                     height: 64,
                     padding: EdgeInsets.symmetric(
@@ -91,6 +100,7 @@ class AppShellScreen extends ConsumerWidget {
                               item: _items[i],
                               isSelected: currentIndex == i,
                               isCompact: isCompact,
+                              isUltraCompact: isUltraCompact,
                               badgeCount: i == 1 ? pendingCount : 0,
                               onTap: () {
                                 navigationShell.goBranch(
@@ -132,6 +142,7 @@ class _FloatingNavPillItem extends StatelessWidget {
     required this.item,
     required this.isSelected,
     required this.isCompact,
+    required this.isUltraCompact,
     required this.badgeCount,
     required this.onTap,
   });
@@ -139,6 +150,7 @@ class _FloatingNavPillItem extends StatelessWidget {
   final _NavDestinationItem item;
   final bool isSelected;
   final bool isCompact;
+  final bool isUltraCompact;
   final int badgeCount;
   final VoidCallback onTap;
 
@@ -150,7 +162,7 @@ class _FloatingNavPillItem extends StatelessWidget {
 
     Widget iconWidget = Icon(
       isSelected ? item.selectedIcon : item.icon,
-      size: isSelected ? 20 : 22,
+      size: isUltraCompact ? 19 : (isSelected ? 20 : 21),
       color: iconColor,
     );
 
@@ -173,8 +185,8 @@ class _FloatingNavPillItem extends StatelessWidget {
     }
 
     final horizontalPadding = isSelected
-        ? (isCompact ? 12.0 : 14.0)
-        : (isCompact ? 8.0 : 12.0);
+        ? (isUltraCompact ? 9.0 : (isCompact ? 11.0 : 13.0))
+        : (isUltraCompact ? 6.0 : (isCompact ? 8.0 : 10.0));
 
     return Semantics(
       label: item.label,
@@ -202,13 +214,15 @@ class _FloatingNavPillItem extends StatelessWidget {
                 borderRadius: BorderRadius.circular(999),
               ),
               child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 140),
+                constraints: BoxConstraints(
+                  maxWidth: isUltraCompact ? 96 : (isCompact ? 114 : 132),
+                ),
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     iconWidget,
                     if (isSelected) ...[
-                      SizedBox(width: isCompact ? 5 : 7),
+                      SizedBox(width: isUltraCompact ? 4 : (isCompact ? 5 : 6)),
                       Flexible(
                         child: FittedBox(
                           fit: BoxFit.scaleDown,
@@ -217,7 +231,7 @@ class _FloatingNavPillItem extends StatelessWidget {
                             item.label,
                             maxLines: 1,
                             style: AppTheme.textStyle(
-                              fontSize: 12.5,
+                              fontSize: isUltraCompact ? 11.5 : 12.0,
                               fontWeight: FontWeight.w700,
                               color: AppColors.obsidian,
                             ),

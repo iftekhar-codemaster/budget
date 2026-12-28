@@ -32,6 +32,7 @@ class _BudgetScreenState extends ConsumerState<BudgetScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final budgetAsync = ref.watch(activeBudgetStreamProvider);
     final status = ref.watch(budgetStatusProvider);
     final currentUser = switch (ref.watch(currentUserProvider)) {
       AsyncData(:final value) => value,
@@ -42,6 +43,47 @@ class _BudgetScreenState extends ConsumerState<BudgetScreen> {
       _ => const <WalletTransaction>[],
     };
     final cycleStartDay = currentUser?.budgetCycleStartDay ?? 1;
+
+    if (budgetAsync.hasError) {
+      return Scaffold(
+        appBar: AppBar(title: const Text('Monthly Budget & Spending')),
+        body: Center(
+          child: Padding(
+            padding: const EdgeInsets.all(24),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Icon(
+                  Icons.cloud_off_rounded,
+                  size: 40,
+                  color: AppColors.coralNegative,
+                ),
+                const SizedBox(height: 12),
+                const Text(
+                  'Could not load monthly budget',
+                  style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  '${budgetAsync.error}'.replaceFirst('Exception: ', ''),
+                  textAlign: TextAlign.center,
+                  style: Theme.of(context).textTheme.bodySmall,
+                ),
+                const SizedBox(height: 16),
+                FilledButton.icon(
+                  onPressed: () {
+                    ref.invalidate(activeBudgetStreamProvider);
+                    ref.read(syncRefreshProvider)();
+                  },
+                  icon: const Icon(Icons.refresh_rounded),
+                  label: const Text('Retry'),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
 
     if (status == null) {
       return Scaffold(
@@ -76,79 +118,82 @@ class _BudgetScreenState extends ConsumerState<BudgetScreen> {
       body: Center(
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 960),
-          child: ListView(
-            padding: const EdgeInsets.fromLTRB(16, 10, 16, 120),
-            children: [
-              BudgetAnalyticsHeroCard(
-                status: status,
-                cycleStartDay: cycleStartDay,
-                onEditPlan: () => BudgetPlanEditorSheet.show(
-                  context,
-                  plan: status.plan,
+          child: RefreshIndicator(
+            onRefresh: () => ref.read(syncRefreshProvider)(),
+            child: ListView(
+              padding: const EdgeInsets.fromLTRB(16, 10, 16, 120),
+              children: [
+                BudgetAnalyticsHeroCard(
+                  status: status,
                   cycleStartDay: cycleStartDay,
+                  onEditPlan: () => BudgetPlanEditorSheet.show(
+                    context,
+                    plan: status.plan,
+                    cycleStartDay: cycleStartDay,
+                  ),
                 ),
-              ),
-              const SizedBox(height: 14),
-              LayoutBuilder(
-                builder: (context, constraints) {
-                  final categoryMixSection = _CategorySpendingMixSection(
-                    status: status,
-                    selectedCategoryId: _selectedCategoryId,
-                    onSelectCategory: (catId) {
-                      setState(() {
-                        _selectedCategoryId =
-                            _selectedCategoryId == catId ? null : catId;
-                      });
-                    },
-                    onQuickLogExpense: () => QuickLogSheet.show(
-                      context,
-                      initialMode: QuickLogMode.expense,
-                    ),
-                  );
+                const SizedBox(height: 14),
+                LayoutBuilder(
+                  builder: (context, constraints) {
+                    final categoryMixSection = _CategorySpendingMixSection(
+                      status: status,
+                      selectedCategoryId: _selectedCategoryId,
+                      onSelectCategory: (catId) {
+                        setState(() {
+                          _selectedCategoryId =
+                              _selectedCategoryId == catId ? null : catId;
+                        });
+                      },
+                      onQuickLogExpense: () => QuickLogSheet.show(
+                        context,
+                        initialMode: QuickLogMode.expense,
+                      ),
+                    );
 
-                  if (constraints.maxWidth >= 740) {
-                    return Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Expanded(
-                          flex: 5,
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: [
-                              SafeToSpendGauge(status: status),
-                              const SizedBox(height: 14),
-                              WeeklyCapsuleBarChart(
-                                plan: status.plan,
-                                transactions: transactions,
-                              ),
-                            ],
+                    if (constraints.maxWidth >= 740) {
+                      return Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Expanded(
+                            flex: 5,
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                SafeToSpendGauge(status: status),
+                                const SizedBox(height: 14),
+                                WeeklyCapsuleBarChart(
+                                  plan: status.plan,
+                                  transactions: transactions,
+                                ),
+                              ],
+                            ),
                           ),
+                          const SizedBox(width: 16),
+                          Expanded(
+                            flex: 6,
+                            child: categoryMixSection,
+                          ),
+                        ],
+                      );
+                    }
+
+                    return Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        WeeklyCapsuleBarChart(
+                          plan: status.plan,
+                          transactions: transactions,
                         ),
-                        const SizedBox(width: 16),
-                        Expanded(
-                          flex: 6,
-                          child: categoryMixSection,
-                        ),
+                        const SizedBox(height: 14),
+                        SafeToSpendGauge(status: status),
+                        const SizedBox(height: 18),
+                        categoryMixSection,
                       ],
                     );
-                  }
-
-                  return Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      WeeklyCapsuleBarChart(
-                        plan: status.plan,
-                        transactions: transactions,
-                      ),
-                      const SizedBox(height: 14),
-                      SafeToSpendGauge(status: status),
-                      const SizedBox(height: 18),
-                      categoryMixSection,
-                    ],
-                  );
-                },
-              ),
-            ],
+                  },
+                ),
+              ],
+            ),
           ),
         ),
       ),

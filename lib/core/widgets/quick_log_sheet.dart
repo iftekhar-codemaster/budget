@@ -69,6 +69,7 @@ class _QuickLogSheetState extends ConsumerState<QuickLogSheet> {
   bool _iLentMoney = true;
   bool _iPaidBack = true;
   bool _isSubmitting = false;
+  bool _walletManuallyChosen = false;
   String? _selectedContactId;
   late String _selectedWalletId;
   String _selectedCategoryId = DefaultCategories.all[1].id;
@@ -81,6 +82,7 @@ class _QuickLogSheetState extends ConsumerState<QuickLogSheet> {
     _mode = widget.initialMode;
     _selectedContactId = widget.initialContactId;
     _selectedWalletId = widget.initialWalletId ?? 'wallet_cash';
+    _walletManuallyChosen = widget.initialWalletId != null;
   }
 
   int? get _validAmountPaisa {
@@ -110,6 +112,10 @@ class _QuickLogSheetState extends ConsumerState<QuickLogSheet> {
 
   @override
   Widget build(BuildContext context) {
+    final currentUser = switch (ref.watch(currentUserProvider)) {
+      AsyncData(:final value) => value,
+      _ => null,
+    };
     final contacts = switch (ref.watch(contactsStreamProvider)) {
       AsyncData(:final value) => value,
       _ => const <ContactPerson>[],
@@ -118,17 +124,26 @@ class _QuickLogSheetState extends ConsumerState<QuickLogSheet> {
       AsyncData(:final value) => value.where((w) => !w.isArchived).toList(),
       _ => const <Wallet>[],
     };
-    if (_selectedContactId == null && contacts.isNotEmpty) {
-      _selectedContactId = contacts.first.id;
-    } else if (_selectedContactId != null &&
-        contacts.isNotEmpty &&
+    if (contacts.isEmpty) {
+      _selectedContactId = null;
+    } else if (_selectedContactId == null ||
         !contacts.any((c) => c.id == _selectedContactId)) {
       _selectedContactId = contacts.first.id;
+    }
+    if (!_walletManuallyChosen && currentUser != null) {
+      final preferred = currentUser.defaultWalletId;
+      if (wallets.any((w) => w.id == preferred)) {
+        _selectedWalletId = preferred;
+      }
     }
     if (wallets.isNotEmpty &&
         !wallets.any((w) => w.id == _selectedWalletId)) {
       _selectedWalletId = wallets.first.id;
     }
+
+    final needsContact =
+        _mode == QuickLogMode.loan || _mode == QuickLogMode.repayment;
+    final hasContactRequiredError = needsContact && contacts.isEmpty;
 
     final validAmountPaisa = _validAmountPaisa;
     final theme = Theme.of(context);
@@ -159,7 +174,10 @@ class _QuickLogSheetState extends ConsumerState<QuickLogSheet> {
         widthFactor: 1,
         heightFactor: 1,
         child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 540),
+          constraints: BoxConstraints(
+            maxWidth: 540,
+            maxHeight: MediaQuery.sizeOf(context).height * 0.86,
+          ),
           child: SingleChildScrollView(
             child: Column(
               mainAxisSize: MainAxisSize.min,
@@ -481,7 +499,12 @@ class _QuickLogSheetState extends ConsumerState<QuickLogSheet> {
                   onChanged: _isSubmitting
                       ? null
                       : (v) {
-                          if (v != null) setState(() => _selectedWalletId = v);
+                          if (v != null) {
+                            setState(() {
+                              _walletManuallyChosen = true;
+                              _selectedWalletId = v;
+                            });
+                          }
                         },
                 ),
                 const SizedBox(height: 10),
@@ -520,7 +543,10 @@ class _QuickLogSheetState extends ConsumerState<QuickLogSheet> {
                     foregroundColor: Colors.white,
                     shape: const StadiumBorder(),
                   ),
-                  onPressed: (validAmountPaisa == null || _isSubmitting)
+                  onPressed:
+                      (validAmountPaisa == null ||
+                          hasContactRequiredError ||
+                          _isSubmitting)
                       ? null
                       : () => _submit(context),
                   icon: _isSubmitting
@@ -536,9 +562,11 @@ class _QuickLogSheetState extends ConsumerState<QuickLogSheet> {
                   label: Padding(
                     padding: const EdgeInsets.symmetric(vertical: 12),
                     child: Text(
-                      validAmountPaisa == null
-                          ? 'Enter valid amount'
-                          : 'Save ${Money.format(validAmountPaisa)}',
+                      hasContactRequiredError
+                          ? 'Add a friend in Khata first'
+                          : (validAmountPaisa == null
+                              ? 'Enter valid amount'
+                              : 'Save ${Money.format(validAmountPaisa)}'),
                       style: AppTheme.textStyle(
                         fontWeight: FontWeight.w700,
                         color: Colors.white,
@@ -556,6 +584,38 @@ class _QuickLogSheetState extends ConsumerState<QuickLogSheet> {
   }
 
   Widget _buildContactDropdown(List<ContactPerson> contacts) {
+    if (contacts.isEmpty) {
+      final theme = Theme.of(context);
+      return Container(
+        padding: const EdgeInsets.all(12),
+        decoration: BoxDecoration(
+          color: AppColors.warningFor(theme.brightness).withValues(alpha: 0.12),
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(
+            color: AppColors.warningFor(theme.brightness).withValues(alpha: 0.35),
+          ),
+        ),
+        child: Row(
+          children: [
+            Icon(
+              Icons.person_add_alt_1_rounded,
+              size: 18,
+              color: AppColors.warningFor(theme.brightness),
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                'No hostel contacts yet. Add a friend in Khata first to log a loan or repayment.',
+                style: theme.textTheme.bodySmall?.copyWith(
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+
     return DropdownButtonFormField<String>(
       isExpanded: true,
       initialValue: _selectedContactId,

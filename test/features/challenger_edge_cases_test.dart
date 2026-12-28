@@ -560,7 +560,7 @@ void main() {
 
         await tester.tap(find.byTooltip('Profile, QR & Nightly Reminder'));
         await tester.pumpAndSettle();
-        expect(find.text('Hostel ID, QR & Reminders'), findsOneWidget);
+        expect(find.text('Profile & Settings'), findsOneWidget);
 
         await tester.scrollUntilVisible(
           find.text('Sign Out'),
@@ -570,6 +570,15 @@ void main() {
         await tester.pumpAndSettle();
         await tester.tap(find.text('Sign Out'));
         await tester.pumpAndSettle();
+        if (find.byType(AlertDialog).evaluate().isNotEmpty) {
+          await tester.tap(
+            find.descendant(
+              of: find.byType(AlertDialog),
+              matching: find.text('Sign Out'),
+            ),
+          );
+          await tester.pumpAndSettle();
+        }
         expect(find.text('Try Instant Hostel Demo Mode'), findsOneWidget);
 
         await tester.ensureVisible(find.text('Try Instant Hostel Demo Mode'));
@@ -728,7 +737,7 @@ void main() {
         await tester.pumpAndSettle();
         await tester.tap(find.byTooltip('Profile, QR & Nightly Reminder'));
         await tester.pumpAndSettle();
-        expect(find.text('Hostel ID, QR & Reminders'), findsOneWidget);
+        expect(find.text('Profile & Settings'), findsOneWidget);
 
         await tester.tap(find.text('Scan Roommate QR'));
         await tester.pumpAndSettle();
@@ -736,7 +745,7 @@ void main() {
 
         await tester.pageBack();
         await tester.pumpAndSettle();
-        await tester.pageBack();
+        await tester.tap(find.byTooltip('Home'));
         await tester.pumpAndSettle();
         expect(find.text('HisabMate'), findsOneWidget);
         expect(tester.takeException(), isNull);

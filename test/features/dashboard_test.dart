@@ -417,6 +417,7 @@ void main() {
           );
           await tester.pumpWidget(
             ProviderScope(
+              key: ValueKey<ThemeMode>(themeMode),
               overrides: [inMemoryStoreProvider.overrideWithValue(store)],
               child: MaterialApp(
                 theme: AppTheme.light,

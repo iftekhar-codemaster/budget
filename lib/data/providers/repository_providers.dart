@@ -1,5 +1,8 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../core/config/app_environment.dart';
 import '../../domain/models/app_user.dart';
@@ -21,6 +24,9 @@ import '../firebase/firestore_loan_repository.dart';
 import '../firebase/firestore_wallet_repository.dart';
 import '../mock/hostel_seed_data.dart';
 import '../mock/in_memory_repositories.dart';
+import '../neon/neon_api_client.dart';
+import '../neon/neon_auth_client.dart';
+import '../neon/neon_sync_store.dart';
 
 /// Overridden in `main.dart` once startup environment detection completes.
 final appEnvironmentProvider = Provider<AppEnvironment>((ref) {
@@ -30,15 +36,67 @@ final appEnvironmentProvider = Provider<AppEnvironment>((ref) {
   );
 });
 
-/// Controls Light / Dark / System theme mode across the app.
+/// Controls and persists Light / Dark / System theme mode across restarts.
 class ThemeModeNotifier extends Notifier<ThemeMode> {
-  @override
-  ThemeMode build() => ThemeMode.light;
+  static const String prefsKey = 'hisabmate_theme_mode';
 
-  void setThemeMode(ThemeMode mode) => state = mode;
+  bool _mutatedByUser = false;
+
+  @override
+  ThemeMode build() {
+    _mutatedByUser = false;
+    unawaited(_restorePersistedTheme());
+    return ThemeMode.light;
+  }
+
+  Future<void> _restorePersistedTheme() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      if (!ref.mounted || _mutatedByUser) return;
+      final raw = prefs.getString(prefsKey);
+      final restored = _decodeThemeMode(raw);
+      if (restored != null && state != restored) {
+        state = restored;
+      }
+    } catch (_) {
+      // Ignore if SharedPreferences is unavailable in isolated tests.
+    }
+  }
+
+  void setThemeMode(ThemeMode mode) {
+    _mutatedByUser = true;
+    state = mode;
+    unawaited(_persistThemeMode(mode));
+  }
 
   void toggleLightDark() {
-    state = state == ThemeMode.dark ? ThemeMode.light : ThemeMode.dark;
+    setThemeMode(state == ThemeMode.dark ? ThemeMode.light : ThemeMode.dark);
+  }
+
+  Future<void> _persistThemeMode(ThemeMode mode) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(prefsKey, _encodeThemeMode(mode));
+    } catch (_) {
+      // Ignore persistence failures gracefully.
+    }
+  }
+
+  static String _encodeThemeMode(ThemeMode mode) {
+    return switch (mode) {
+      ThemeMode.light => 'light',
+      ThemeMode.dark => 'dark',
+      ThemeMode.system => 'system',
+    };
+  }
+
+  static ThemeMode? _decodeThemeMode(String? raw) {
+    return switch (raw) {
+      'light' => ThemeMode.light,
+      'dark' => ThemeMode.dark,
+      'system' => ThemeMode.system,
+      _ => null,
+    };
   }
 }
 
@@ -47,7 +105,7 @@ final themeModeProvider = NotifierProvider<ThemeModeNotifier, ThemeMode>(
 );
 
 /// Allows switching into Hostel Demo Mode at runtime even when
-/// `BackendMode.firebaseLive` is configured.
+/// `BackendMode.neonLive` or `BackendMode.firebaseLive` is active.
 class DemoModeOverrideNotifier extends Notifier<bool> {
   @override
   bool build() => false;
@@ -66,6 +124,32 @@ final inMemoryStoreProvider = Provider<InMemoryHostelStore>((ref) {
   return InMemoryHostelStore();
 });
 
+/// Live Neon Auth + API + Offline-First Sync Store providers.
+final neonAuthClientProvider = Provider<NeonAuthClient>((ref) {
+  return NeonAuthClient();
+});
+
+final neonApiClientProvider = Provider<NeonApiClient>((ref) {
+  return NeonApiClient(authClient: ref.watch(neonAuthClientProvider));
+});
+
+final neonSyncStoreProvider = Provider<NeonSyncStore>((ref) {
+  return NeonSyncStore(
+    authClient: ref.watch(neonAuthClientProvider),
+    apiClient: ref.watch(neonApiClientProvider),
+  );
+});
+
+bool _useNeonBackend(AppEnvironment env, bool demoOverride) {
+  return env.isNeonLive && !demoOverride;
+}
+
+bool _useFirebaseBackend(AppEnvironment env, bool demoOverride) {
+  return env.backendMode == BackendMode.firebaseLive &&
+      env.isFirebaseInitialized &&
+      !demoOverride;
+}
+
 // -----------------------------------------------------------------------------
 // Repository Dependency Injection Providers
 // -----------------------------------------------------------------------------
@@ -73,9 +157,10 @@ final inMemoryStoreProvider = Provider<InMemoryHostelStore>((ref) {
 final authRepositoryProvider = Provider<AuthRepository>((ref) {
   final env = ref.watch(appEnvironmentProvider);
   final demoOverride = ref.watch(demoModeOverrideProvider);
-  if (env.backendMode == BackendMode.firebaseLive &&
-      env.isFirebaseInitialized &&
-      !demoOverride) {
+  if (_useNeonBackend(env, demoOverride)) {
+    return ref.watch(neonSyncStoreProvider);
+  }
+  if (_useFirebaseBackend(env, demoOverride)) {
     return FirestoreAuthRepository();
   }
   return ref.watch(inMemoryStoreProvider);
@@ -84,9 +169,10 @@ final authRepositoryProvider = Provider<AuthRepository>((ref) {
 final walletRepositoryProvider = Provider<WalletRepository>((ref) {
   final env = ref.watch(appEnvironmentProvider);
   final demoOverride = ref.watch(demoModeOverrideProvider);
-  if (env.backendMode == BackendMode.firebaseLive &&
-      env.isFirebaseInitialized &&
-      !demoOverride) {
+  if (_useNeonBackend(env, demoOverride)) {
+    return ref.watch(neonSyncStoreProvider);
+  }
+  if (_useFirebaseBackend(env, demoOverride)) {
     return FirestoreWalletRepository();
   }
   return ref.watch(inMemoryStoreProvider);
@@ -95,9 +181,10 @@ final walletRepositoryProvider = Provider<WalletRepository>((ref) {
 final contactRepositoryProvider = Provider<ContactRepository>((ref) {
   final env = ref.watch(appEnvironmentProvider);
   final demoOverride = ref.watch(demoModeOverrideProvider);
-  if (env.backendMode == BackendMode.firebaseLive &&
-      env.isFirebaseInitialized &&
-      !demoOverride) {
+  if (_useNeonBackend(env, demoOverride)) {
+    return ref.watch(neonSyncStoreProvider);
+  }
+  if (_useFirebaseBackend(env, demoOverride)) {
     return FirestoreContactRepository();
   }
   return ref.watch(inMemoryStoreProvider);
@@ -106,9 +193,10 @@ final contactRepositoryProvider = Provider<ContactRepository>((ref) {
 final loanRepositoryProvider = Provider<LoanRepository>((ref) {
   final env = ref.watch(appEnvironmentProvider);
   final demoOverride = ref.watch(demoModeOverrideProvider);
-  if (env.backendMode == BackendMode.firebaseLive &&
-      env.isFirebaseInitialized &&
-      !demoOverride) {
+  if (_useNeonBackend(env, demoOverride)) {
+    return ref.watch(neonSyncStoreProvider);
+  }
+  if (_useFirebaseBackend(env, demoOverride)) {
     return FirestoreLoanRepository();
   }
   return ref.watch(inMemoryStoreProvider);
@@ -117,12 +205,64 @@ final loanRepositoryProvider = Provider<LoanRepository>((ref) {
 final budgetRepositoryProvider = Provider<BudgetRepository>((ref) {
   final env = ref.watch(appEnvironmentProvider);
   final demoOverride = ref.watch(demoModeOverrideProvider);
-  if (env.backendMode == BackendMode.firebaseLive &&
-      env.isFirebaseInitialized &&
-      !demoOverride) {
+  if (_useNeonBackend(env, demoOverride)) {
+    return ref.watch(neonSyncStoreProvider);
+  }
+  if (_useFirebaseBackend(env, demoOverride)) {
     return FirestoreBudgetRepository();
   }
   return ref.watch(inMemoryStoreProvider);
+});
+
+/// Reactive Neon sync status (shows idle in Demo/local modes).
+final syncStatusProvider = StreamProvider<SyncStatusSnapshot>((ref) {
+  final env = ref.watch(appEnvironmentProvider);
+  final demoOverride = ref.watch(demoModeOverrideProvider);
+  if (_useNeonBackend(env, demoOverride)) {
+    return ref.watch(neonSyncStoreProvider).watchSyncStatus();
+  }
+  return Stream<SyncStatusSnapshot>.value(const SyncStatusSnapshot());
+});
+
+/// Triggers a manual sync / pull-to-refresh against Neon when live.
+final syncRefreshProvider = Provider<Future<void> Function()>((ref) {
+  final env = ref.watch(appEnvironmentProvider);
+  final demoOverride = ref.watch(demoModeOverrideProvider);
+  if (_useNeonBackend(env, demoOverride)) {
+    final store = ref.watch(neonSyncStoreProvider);
+    return store.syncNow;
+  }
+  return () async {};
+});
+
+/// Atomically completes the First-Time Setup Wizard across Neon, Firestore, or Mock.
+final completeSetupWizardProvider = Provider<
+    Future<void> Function({
+      required AppUser updatedUser,
+      required List<Wallet> wallets,
+      required BudgetPlan budgetPlan,
+    })>((ref) {
+  final env = ref.watch(appEnvironmentProvider);
+  final demoOverride = ref.watch(demoModeOverrideProvider);
+  if (_useNeonBackend(env, demoOverride)) {
+    final store = ref.watch(neonSyncStoreProvider);
+    return store.completeSetupWizard;
+  }
+
+  final authRepo = ref.watch(authRepositoryProvider);
+  final walletRepo = ref.watch(walletRepositoryProvider);
+  final budgetRepo = ref.watch(budgetRepositoryProvider);
+
+  return ({
+    required AppUser updatedUser,
+    required List<Wallet> wallets,
+    required BudgetPlan budgetPlan,
+  }) async {
+    final finalized = updatedUser.copyWith(onboardingCompleted: true);
+    await walletRepo.saveInitialWallets(uid: finalized.uid, wallets: wallets);
+    await budgetRepo.saveBudgetPlan(uid: finalized.uid, plan: budgetPlan);
+    await authRepo.updateProfile(finalized);
+  };
 });
 
 // -----------------------------------------------------------------------------
@@ -133,12 +273,10 @@ final currentUserProvider = StreamProvider<AppUser?>((ref) {
   return ref.watch(authRepositoryProvider).watchCurrentUser();
 });
 
-bool _isUnauthenticatedFirebaseLive(Ref ref) {
+bool _isUnauthenticatedLiveSession(Ref ref) {
   final env = ref.watch(appEnvironmentProvider);
   final demoOverride = ref.watch(demoModeOverrideProvider);
-  if (env.backendMode != BackendMode.firebaseLive ||
-      !env.isFirebaseInitialized ||
-      demoOverride) {
+  if (!env.isLiveMode || demoOverride) {
     return false;
   }
   final user = switch (ref.watch(currentUserProvider)) {
@@ -157,7 +295,7 @@ final activeUidProvider = Provider<String>((ref) {
 });
 
 final walletsStreamProvider = StreamProvider<List<Wallet>>((ref) {
-  if (_isUnauthenticatedFirebaseLive(ref)) {
+  if (_isUnauthenticatedLiveSession(ref)) {
     return Stream.value(const <Wallet>[]);
   }
   final uid = ref.watch(activeUidProvider);
@@ -173,7 +311,7 @@ final totalAvailableBalanceProvider = Provider<int>((ref) {
 });
 
 final transactionsStreamProvider = StreamProvider<List<WalletTransaction>>((ref) {
-  if (_isUnauthenticatedFirebaseLive(ref)) {
+  if (_isUnauthenticatedLiveSession(ref)) {
     return Stream.value(const <WalletTransaction>[]);
   }
   final uid = ref.watch(activeUidProvider);
@@ -181,7 +319,7 @@ final transactionsStreamProvider = StreamProvider<List<WalletTransaction>>((ref)
 });
 
 final contactsStreamProvider = StreamProvider<List<ContactPerson>>((ref) {
-  if (_isUnauthenticatedFirebaseLive(ref)) {
+  if (_isUnauthenticatedLiveSession(ref)) {
     return Stream.value(const <ContactPerson>[]);
   }
   final uid = ref.watch(activeUidProvider);
@@ -197,7 +335,7 @@ final pinnedContactsProvider = Provider<List<ContactPerson>>((ref) {
 });
 
 final allLoanEntriesStreamProvider = StreamProvider<List<LoanEntry>>((ref) {
-  if (_isUnauthenticatedFirebaseLive(ref)) {
+  if (_isUnauthenticatedLiveSession(ref)) {
     return Stream.value(const <LoanEntry>[]);
   }
   final uid = ref.watch(activeUidProvider);
@@ -223,7 +361,7 @@ final debtSummaryProvider = Provider<OverallDebtSummary>((ref) {
 });
 
 final activeBudgetStreamProvider = StreamProvider<BudgetPlan>((ref) {
-  if (_isUnauthenticatedFirebaseLive(ref)) {
+  if (_isUnauthenticatedLiveSession(ref)) {
     return const Stream<BudgetPlan>.empty();
   }
   final uid = ref.watch(activeUidProvider);

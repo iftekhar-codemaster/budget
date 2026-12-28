@@ -612,6 +612,7 @@ class ContactLedgerScreen extends ConsumerWidget {
   }) {
     showModalBottomSheet<void>(
       context: context,
+      useRootNavigator: true,
       builder: (sheetCtx) => SafeArea(
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -756,6 +757,7 @@ class ContactLedgerScreen extends ConsumerWidget {
   }) {
     showModalBottomSheet<void>(
       context: context,
+      useRootNavigator: true,
       isScrollControlled: true,
       useSafeArea: true,
       showDragHandle: true,
@@ -776,6 +778,7 @@ class ContactLedgerScreen extends ConsumerWidget {
     final messenger = ScaffoldMessenger.maybeOf(context);
     showModalBottomSheet<void>(
       context: context,
+      useRootNavigator: true,
       isScrollControlled: true,
       useSafeArea: true,
       showDragHandle: true,

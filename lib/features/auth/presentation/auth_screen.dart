@@ -49,9 +49,9 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
     });
     try {
       ref.read(demoModeOverrideProvider.notifier).setEnabled(false);
-      await ref.read(authRepositoryProvider).signInWithGoogle();
+      final user = await ref.read(authRepositoryProvider).signInWithGoogle();
       if (mounted) {
-        context.go('/dashboard');
+        context.go(user.onboardingCompleted ? '/dashboard' : '/setup');
       }
     } catch (e) {
       if (mounted) {
@@ -76,22 +76,20 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
     try {
       ref.read(demoModeOverrideProvider.notifier).setEnabled(false);
       final authRepo = ref.read(authRepositoryProvider);
-      if (_isRegisterMode) {
-        await authRepo.registerWithEmail(
-          displayName: _displayNameCtrl.text.trim(),
-          email: _emailCtrl.text.trim(),
-          password: _passwordCtrl.text,
-          phone: IdGenerator.normalizeBdPhone(_phoneCtrl.text),
-          bkashNumber: IdGenerator.normalizeBdPhone(_bkashCtrl.text),
-        );
-      } else {
-        await authRepo.signInWithEmail(
-          email: _emailCtrl.text.trim(),
-          password: _passwordCtrl.text,
-        );
-      }
+      final user = _isRegisterMode
+          ? await authRepo.registerWithEmail(
+              displayName: _displayNameCtrl.text.trim(),
+              email: _emailCtrl.text.trim(),
+              password: _passwordCtrl.text,
+              phone: IdGenerator.normalizeBdPhone(_phoneCtrl.text),
+              bkashNumber: IdGenerator.normalizeBdPhone(_bkashCtrl.text),
+            )
+          : await authRepo.signInWithEmail(
+              email: _emailCtrl.text.trim(),
+              password: _passwordCtrl.text,
+            );
       if (mounted) {
-        context.go('/dashboard');
+        context.go(user.onboardingCompleted ? '/dashboard' : '/setup');
       }
     } catch (e) {
       if (mounted) {
@@ -211,7 +209,7 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
               borderRadius: BorderRadius.circular(999),
             ),
             child: Text(
-              '100% Free Spark Sync • Demo Ready',
+              'Neon Cloud Sync • Offline-First',
               style: AppTheme.textStyle(
                 color: AppColors.obsidian,
                 fontSize: 11.5,
@@ -462,7 +460,7 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
         ),
         const SizedBox(height: 10),
         Text(
-          'Offline-first • 100% Free Firebase Spark Tier • No OTP fees',
+          'Offline-first • Powered by Neon Postgres • Instant Sync',
           textAlign: TextAlign.center,
           style: theme.textTheme.bodySmall?.copyWith(
             color: colorScheme.onSurfaceVariant,

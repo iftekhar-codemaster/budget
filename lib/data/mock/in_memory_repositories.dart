@@ -180,6 +180,35 @@ class InMemoryHostelStore
       );
 
   @override
+  Future<void> saveInitialWallets({
+    required String uid,
+    required List<Wallet> wallets,
+  }) async {
+    final now = DateTime.now();
+    for (final incoming in wallets) {
+      final idx = _wallets.indexWhere((w) => w.id == incoming.id);
+      final updated = incoming.copyWith(updatedAt: now);
+      if (idx >= 0) {
+        _wallets[idx] = updated;
+      } else {
+        _wallets.add(updated);
+      }
+    }
+    final defaultIds = wallets.where((w) => w.isDefault).map((w) => w.id).toSet();
+    if (defaultIds.isNotEmpty) {
+      final chosenDefault = defaultIds.first;
+      for (var i = 0; i < _wallets.length; i++) {
+        final w = _wallets[i];
+        final shouldBeDefault = w.id == chosenDefault;
+        if (w.isDefault != shouldBeDefault) {
+          _wallets[i] = w.copyWith(isDefault: shouldBeDefault, updatedAt: now);
+        }
+      }
+    }
+    _emitWallets();
+  }
+
+  @override
   Future<Wallet> createCustomWallet({
     required String uid,
     required String name,

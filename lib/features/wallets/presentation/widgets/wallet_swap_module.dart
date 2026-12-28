@@ -121,7 +121,14 @@ class _WalletSwapModuleState extends ConsumerState<WalletSwapModule> {
           .where((w) => w.id != _fromWalletId)
           .firstOrNull;
       _toWalletId = cash?.id ?? fallback?.id;
-      _syncSuggestedFee(wallets);
+      final fromWallet = _findWallet(wallets, _fromWalletId);
+      if (fromWallet != null && fromWallet.balancePaisa <= 0) {
+        _showValidationErrors = false;
+        _amountCtrl.text = '';
+        _feeCtrl.text = '0';
+      } else {
+        _syncSuggestedFee(wallets);
+      }
       return;
     }
 
@@ -178,6 +185,7 @@ class _WalletSwapModuleState extends ConsumerState<WalletSwapModule> {
     final brightness = theme.brightness;
     await showModalBottomSheet<void>(
       context: context,
+      useRootNavigator: true,
       useSafeArea: true,
       showDragHandle: true,
       builder: (ctx) => Padding(

@@ -14,6 +14,7 @@ class AppUser {
     this.nightlyReminderEnabled = true,
     this.nightlyReminderHour = 22,
     this.nightlyReminderMinute = 0,
+    this.onboardingCompleted = false,
   });
 
   final String uid;
@@ -36,6 +37,9 @@ class AppUser {
   final int nightlyReminderHour;
   final int nightlyReminderMinute;
 
+  /// Whether the user has completed the First-Time Setup Wizard.
+  final bool onboardingCompleted;
+
   AppUser copyWith({
     String? displayName,
     String? shortCode,
@@ -49,6 +53,7 @@ class AppUser {
     bool? nightlyReminderEnabled,
     int? nightlyReminderHour,
     int? nightlyReminderMinute,
+    bool? onboardingCompleted,
   }) {
     return AppUser(
       uid: uid,
@@ -66,6 +71,7 @@ class AppUser {
       nightlyReminderHour: nightlyReminderHour ?? this.nightlyReminderHour,
       nightlyReminderMinute:
           nightlyReminderMinute ?? this.nightlyReminderMinute,
+      onboardingCompleted: onboardingCompleted ?? this.onboardingCompleted,
     );
   }
 
@@ -98,6 +104,7 @@ class AppUser {
       'nightlyReminderEnabled': nightlyReminderEnabled,
       'nightlyReminderHour': nightlyReminderHour,
       'nightlyReminderMinute': nightlyReminderMinute,
+      'onboardingCompleted': onboardingCompleted,
     };
   }
 
@@ -117,6 +124,7 @@ class AppUser {
       nightlyReminderHour: (map['nightlyReminderHour'] as num?)?.toInt() ?? 22,
       nightlyReminderMinute:
           (map['nightlyReminderMinute'] as num?)?.toInt() ?? 0,
+      onboardingCompleted: (map['onboardingCompleted'] as bool?) ?? false,
     );
   }
 }

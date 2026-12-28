@@ -395,6 +395,7 @@ class _WalletsScreenState extends ConsumerState<WalletsScreen> {
   Future<void> _showCreateCustomWalletSheet(BuildContext context) async {
     await showModalBottomSheet<void>(
       context: context,
+      useRootNavigator: true,
       isScrollControlled: true,
       useSafeArea: true,
       builder: (ctx) => const _CreateCustomWalletSheet(),
@@ -408,6 +409,7 @@ class _WalletsScreenState extends ConsumerState<WalletsScreen> {
   ) async {
     await showModalBottomSheet<void>(
       context: context,
+      useRootNavigator: true,
       isScrollControlled: true,
       useSafeArea: true,
       builder: (ctx) => _WalletExpenseSheet(
@@ -424,6 +426,7 @@ class _WalletsScreenState extends ConsumerState<WalletsScreen> {
   ) async {
     await showModalBottomSheet<void>(
       context: context,
+      useRootNavigator: true,
       isScrollControlled: true,
       useSafeArea: true,
       builder: (ctx) => _WalletIncomeSheet(

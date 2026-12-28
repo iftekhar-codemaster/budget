@@ -25,6 +25,7 @@ class HostelSeedData {
     nagadNumber: '01711223344',
     budgetCycleStartDay: 1,
     defaultWalletId: 'wallet_cash',
+    onboardingCompleted: true,
   );
 
   static const List<AppUser> discoverableHostelDirectory = [

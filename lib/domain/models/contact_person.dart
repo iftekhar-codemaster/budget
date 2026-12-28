@@ -96,9 +96,18 @@ class ContactPerson {
 
   factory ContactPerson.fromMap(Map<String, dynamic> map) {
     final rawCreated = map['createdAt'];
-    final createdAt = rawCreated is Timestamp
-        ? rawCreated.toDate()
-        : (rawCreated is DateTime ? rawCreated : DateTime.now());
+    final DateTime createdAt;
+    if (rawCreated is Timestamp) {
+      createdAt = rawCreated.toDate();
+    } else if (rawCreated is DateTime) {
+      createdAt = rawCreated;
+    } else if (rawCreated is String) {
+      createdAt = DateTime.tryParse(rawCreated) ?? DateTime.now();
+    } else if (rawCreated is int) {
+      createdAt = DateTime.fromMillisecondsSinceEpoch(rawCreated);
+    } else {
+      createdAt = DateTime.now();
+    }
     return ContactPerson(
       id: map['id'] as String,
       displayName: (map['displayName'] as String?) ?? 'Unknown',
