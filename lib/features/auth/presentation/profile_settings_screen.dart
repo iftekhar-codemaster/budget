@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
@@ -5,7 +6,9 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:qr_flutter/qr_flutter.dart';
+import 'package:share_plus/share_plus.dart';
 
+import '../../../core/config/app_build_info.dart';
 import '../../../core/notifications/reminder_service.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_theme.dart';
@@ -15,7 +18,10 @@ import '../../../data/mock/hostel_seed_data.dart';
 import '../../../data/neon/neon_sync_store.dart';
 import '../../../data/providers/repository_providers.dart';
 import '../../../domain/models/app_user.dart';
+import '../../../domain/models/contact_person.dart';
+import '../../../domain/models/loan_entry.dart';
 import '../../../domain/models/wallet.dart';
+import '../../../domain/models/wallet_transaction.dart';
 
 /// Unified Profile & Settings Hub (5th bottom navigation tab at `/profile`):
 /// - Hostel ID (`shortCode`) & 1-on-1 QR Friend Connect
@@ -24,6 +30,7 @@ import '../../../domain/models/wallet.dart';
 /// - Nightly Anti-Forgetting Reminder toggle & time picker
 /// - Profile & Receipt Payment Numbers
 /// - Neon Cloud Sync Status / Demo Mode CTA & Sign Out confirmation dialog
+/// - About, Updates, JSON Ledger Backup, Legal Docs & Account Deletion
 class ProfileSettingsScreen extends ConsumerWidget {
   const ProfileSettingsScreen({super.key});
 
@@ -134,6 +141,112 @@ class ProfileSettingsScreen extends ConsumerWidget {
     await ref.read(authRepositoryProvider).signOut();
     if (context.mounted) {
       context.go('/auth');
+    }
+  }
+
+  Future<void> _exportBackupJson(
+    BuildContext context,
+    WidgetRef ref,
+    AppUser user,
+  ) async {
+    final wallets = switch (ref.read(walletsStreamProvider)) {
+      AsyncData(:final value) => value,
+      _ => const <Wallet>[],
+    };
+    final transactions = switch (ref.read(transactionsStreamProvider)) {
+      AsyncData(:final value) => value,
+      _ => const <WalletTransaction>[],
+    };
+    final contacts = switch (ref.read(contactsStreamProvider)) {
+      AsyncData(:final value) => value,
+      _ => const <ContactPerson>[],
+    };
+    final loans = switch (ref.read(allLoanEntriesStreamProvider)) {
+      AsyncData(:final value) => value,
+      _ => const <LoanEntry>[],
+    };
+    final budgetPlan = switch (ref.read(activeBudgetStreamProvider)) {
+      AsyncData(:final value) => value,
+      _ => null,
+    };
+
+    final payload = <String, dynamic>{
+      'app': AppBuildInfo.appName,
+      'version': AppBuildInfo.version,
+      'buildNumber': AppBuildInfo.buildNumber,
+      'exportedAt': DateTime.now().toUtc().toIso8601String(),
+      'user': user.toPrivateSettingsMap(),
+      'wallets': wallets.map((w) => w.toMap()).toList(),
+      'transactions': transactions.map((t) => t.toMap()).toList(),
+      'contacts': contacts.map((c) => c.toMap()).toList(),
+      'loans': loans.map((l) => l.toMap()).toList(),
+      'budgetPlan': budgetPlan?.toMap(),
+    };
+    final jsonStr = const JsonEncoder.withIndent('  ').convert(payload);
+
+    try {
+      await SharePlus.instance.share(
+        ShareParams(
+          text: jsonStr,
+          subject: 'HisabMate Backup (${AppBuildInfo.displayVersion})',
+        ),
+      );
+    } catch (_) {
+      await Clipboard.setData(ClipboardData(text: jsonStr));
+      if (context.mounted) {
+        AppToast.show(
+          context,
+          message: 'Ledger backup JSON copied to clipboard',
+          clearFloatingNav: true,
+        );
+      }
+    }
+  }
+
+  Future<void> _confirmAndDeleteAccount(
+    BuildContext context,
+    WidgetRef ref,
+  ) async {
+    final deboColor = AppColors.deboFor(Theme.of(context).brightness);
+    final confirmed = await showDialog<bool>(
+      context: context,
+      useRootNavigator: true,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Delete Account & Cloud Data?'),
+        content: const Text(
+          'This permanently deletes your HisabMate account, wallets, transactions, contacts, loans, and budgets from Neon Cloud. Export a JSON backup first if you want to keep a copy. This action cannot be undone.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: deboColor),
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: const Text('Delete Permanently'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true) return;
+
+    try {
+      ref.read(demoModeOverrideProvider.notifier).setEnabled(false);
+      await ref.read(authRepositoryProvider).deleteAccount();
+      if (context.mounted) {
+        ScaffoldMessenger.maybeOf(context)?.clearSnackBars();
+        context.go('/auth');
+      }
+    } catch (e) {
+      if (context.mounted) {
+        AppToast.show(
+          context,
+          message: 'Could not delete account: $e',
+          isError: true,
+          clearFloatingNav: true,
+        );
+      }
     }
   }
 
@@ -688,6 +801,74 @@ class ProfileSettingsScreen extends ConsumerWidget {
                           ),
                         ],
                       ),
+                    ),
+                  ),
+                  const SizedBox(height: 14),
+
+                  // 7. About, Backup & Legal (ListTiles only — no SwitchListTile)
+                  Card(
+                    child: Column(
+                      children: [
+                        ListTile(
+                          leading: Icon(
+                            Icons.info_outline_rounded,
+                            color: accentColor,
+                          ),
+                          title: const Text('About HisabMate & Updates'),
+                          subtitle: Text(
+                            '${AppBuildInfo.displayVersion} • Check for new APK releases',
+                          ),
+                          trailing: const Icon(Icons.chevron_right_rounded),
+                          onTap: () => context.push('/about'),
+                        ),
+                        const Divider(height: 1),
+                        ListTile(
+                          leading: Icon(
+                            Icons.download_outlined,
+                            color: accentColor,
+                          ),
+                          title: const Text('Export Ledger Backup (JSON)'),
+                          subtitle: const Text(
+                            'Save or share a full copy of your wallets, loans & budget',
+                          ),
+                          trailing: const Icon(Icons.share_outlined, size: 20),
+                          onTap: () => _exportBackupJson(context, ref, user),
+                        ),
+                        const Divider(height: 1),
+                        ListTile(
+                          leading: const Icon(Icons.description_outlined),
+                          title: const Text('Terms & Conditions'),
+                          trailing: const Icon(Icons.chevron_right_rounded),
+                          onTap: () => context.push('/legal/terms'),
+                        ),
+                        const Divider(height: 1),
+                        ListTile(
+                          leading: const Icon(Icons.privacy_tip_outlined),
+                          title: const Text('Privacy Policy'),
+                          trailing: const Icon(Icons.chevron_right_rounded),
+                          onTap: () => context.push('/legal/privacy'),
+                        ),
+                        if (!isDemoActive) ...[
+                          const Divider(height: 1),
+                          ListTile(
+                            leading: Icon(
+                              Icons.delete_forever_outlined,
+                              color: deboColor,
+                            ),
+                            title: Text(
+                              'Delete Account & Cloud Data',
+                              style: TextStyle(
+                                color: deboColor,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                            subtitle: const Text(
+                              'Permanently remove your account from Neon Cloud',
+                            ),
+                            onTap: () => _confirmAndDeleteAccount(context, ref),
+                          ),
+                        ],
+                      ],
                     ),
                   ),
                 ],

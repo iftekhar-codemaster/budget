@@ -143,7 +143,7 @@ class ReminderService {
   Future<void> _performInitialize() async {
     try {
       const settings = InitializationSettings(
-        android: AndroidInitializationSettings('@mipmap/ic_launcher'),
+        android: AndroidInitializationSettings('@drawable/ic_stat_wallet'),
         iOS: DarwinInitializationSettings(),
         macOS: DarwinInitializationSettings(),
         linux: LinuxInitializationSettings(
@@ -187,6 +187,7 @@ class ReminderService {
         androidChannelId,
         androidChannelName,
         channelDescription: androidChannelDescription,
+        icon: '@drawable/ic_stat_wallet',
         importance: Importance.defaultImportance,
         priority: Priority.defaultPriority,
       ),

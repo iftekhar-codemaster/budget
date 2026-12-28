@@ -4,6 +4,8 @@ import 'package:go_router/go_router.dart';
 
 import '../../data/providers/repository_providers.dart';
 import '../../domain/models/app_user.dart';
+import '../../features/about/presentation/about_screen.dart';
+import '../../features/about/presentation/legal_document_screen.dart';
 import '../../features/auth/presentation/auth_screen.dart';
 import '../../features/auth/presentation/profile_settings_screen.dart';
 import '../../features/auth/presentation/qr_scan_screen.dart';
@@ -59,6 +61,12 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       };
 
       final location = state.matchedLocation;
+      final isPublicInfoRoute =
+          location == '/about' || location.startsWith('/legal/');
+      if (isPublicInfoRoute) {
+        return null;
+      }
+
       final isAuthRoute = location == '/auth';
       final isSetupRoute = location == '/setup';
       final isSetupRerun = state.uri.queryParameters['rerun'] == 'true';
@@ -160,6 +168,19 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         builder: (context, state) {
           final isRerun = state.uri.queryParameters['rerun'] == 'true';
           return SetupWizardScreen(isRerun: isRerun);
+        },
+      ),
+      GoRoute(
+        path: '/about',
+        parentNavigatorKey: _rootNavigatorKey,
+        builder: (context, state) => const AboutScreen(),
+      ),
+      GoRoute(
+        path: '/legal/:docType',
+        parentNavigatorKey: _rootNavigatorKey,
+        builder: (context, state) {
+          final docType = state.pathParameters['docType'] ?? 'terms';
+          return LegalDocumentScreen(documentType: docType);
         },
       ),
       GoRoute(

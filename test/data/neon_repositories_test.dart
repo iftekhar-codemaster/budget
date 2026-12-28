@@ -413,6 +413,108 @@ void main() {
       final updatedWallets = await store.watchWallets('u_rafi').first;
       expect(updatedWallets.first.balancePaisa, 150000);
     });
+
+    test('deleteAccount calls DELETE /v1/me and clears cached prefs & session', () async {
+      final recordedRequests = <String>[];
+      final nowIso = DateTime.now().toUtc().toIso8601String();
+      final futureExp =
+          DateTime.now().toUtc().add(const Duration(minutes: 10)).millisecondsSinceEpoch ~/
+              1000;
+      final fakeJwt = _makeFakeJwt(expEpochSeconds: futureExp, sub: 'u_del');
+
+      final mockHttp = MockClient((request) async {
+        recordedRequests.add('${request.method} ${request.url.path}');
+        if (request.url.path.endsWith('/sign-in/email')) {
+          return http.Response(
+            jsonEncode({
+              'user': {
+                'id': 'u_del',
+                'email': 'del@hostel.edu.bd',
+                'name': 'Delete Me',
+              },
+            }),
+            200,
+            headers: {
+              'set-cookie':
+                  '__Secure-neon-auth.session_token=tok_del; Path=/; HttpOnly; Secure',
+            },
+          );
+        }
+        if (request.url.path.endsWith('/token')) {
+          return http.Response(jsonEncode({'token': fakeJwt}), 200);
+        }
+        if (request.method == 'GET' && request.url.path == '/v1/bootstrap') {
+          return http.Response(
+            jsonEncode({
+              'user': {
+                'uid': 'u_del',
+                'displayName': 'Delete Me',
+                'shortCode': 'HMDEL1',
+                'email': 'del@hostel.edu.bd',
+                'budgetCycleStartDay': 1,
+                'nightlyReminderEnabled': true,
+                'nightlyReminderHour': 22,
+                'nightlyReminderMinute': 30,
+                'onboardingCompleted': true,
+              },
+              'wallets': const <Object>[],
+              'transactions': const <Object>[],
+              'contacts': const <Object>[],
+              'loans': const <Object>[],
+              'budgetPlan': {
+                'cycleKey': '2026-12',
+                'totalLimitPaisa': 500000,
+                'startDate': nowIso,
+                'endDate': nowIso,
+                'categoryLimitsPaisa': const <String, int>{},
+              },
+            }),
+            200,
+          );
+        }
+        if (request.method == 'DELETE' && request.url.path == '/v1/me') {
+          return http.Response(
+            jsonEncode({'deleted': true, 'uid': 'u_del'}),
+            200,
+          );
+        }
+        return http.Response(jsonEncode({'ok': true}), 200);
+      });
+
+      final authClient = NeonAuthClient(
+        httpClient: mockHttp,
+        authBaseUrl: 'https://auth.example.test/neondb/auth',
+        authOrigin: 'https://api.example.test',
+      );
+      final apiClient = NeonApiClient(
+        authClient: authClient,
+        httpClient: mockHttp,
+        apiBaseUrl: 'https://api.example.test',
+      );
+      final store = NeonSyncStore(
+        authClient: authClient,
+        apiClient: apiClient,
+      );
+
+      await store.signInWithEmail(
+        email: 'del@hostel.edu.bd',
+        password: 'password123',
+      );
+      final prefsBefore = await SharedPreferences.getInstance();
+      expect(prefsBefore.getString('hisabmate_neon_last_uid'), 'u_del');
+      expect(prefsBefore.getString('hisabmate_neon_cache_u_del'), isNotNull);
+      expect(await authClient.hasStoredSession(), isTrue);
+
+      await store.deleteAccount();
+
+      expect(recordedRequests, contains('DELETE /v1/me'));
+      final prefsAfter = await SharedPreferences.getInstance();
+      expect(prefsAfter.getString('hisabmate_neon_last_uid'), isNull);
+      expect(prefsAfter.getString('hisabmate_neon_cache_u_del'), isNull);
+      expect(prefsAfter.getString('hisabmate_neon_queue_u_del'), isNull);
+      expect(await authClient.hasStoredSession(), isFalse);
+      expect(store.currentUserSync, isNull);
+    });
   });
 
   group('Domain & Theme Persistence Upgrades', () {

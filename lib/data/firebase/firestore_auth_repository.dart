@@ -396,4 +396,31 @@ class FirestoreAuthRepository implements AuthRepository {
       // Ignore if Google Sign-In was not initialized for this session.
     }
   }
+
+  @override
+  Future<void> deleteAccount() async {
+    final user = _auth.currentUser;
+    final uid = user?.uid ?? _currentUserSync?.uid;
+    if (uid != null) {
+      try {
+        final batch = _db.batch();
+        batch.delete(_db.collection('users').doc(uid));
+        batch.delete(_db.collection('user_directory').doc(uid));
+        await batch.commit();
+      } catch (_) {
+        // Best-effort cleanup if offline or already deleted.
+      }
+    }
+    try {
+      await user?.delete();
+    } catch (_) {
+      await _auth.signOut();
+    }
+    _currentUserSync = null;
+    try {
+      await _googleSignIn.signOut();
+    } catch (_) {
+      // Ignore if Google Sign-In was not initialized.
+    }
+  }
 }

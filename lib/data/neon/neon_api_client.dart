@@ -73,6 +73,17 @@ class NeonApiClient {
     return _sendJson(method: 'PATCH', path: path, body: body);
   }
 
+  Future<Map<String, dynamic>> deleteJson(
+    String path, {
+    Map<String, String>? queryParameters,
+  }) {
+    return _sendJson(
+      method: 'DELETE',
+      path: path,
+      queryParameters: queryParameters,
+    );
+  }
+
   Future<Map<String, dynamic>> _sendJson({
     required String method,
     required String path,
@@ -97,6 +108,7 @@ class NeonApiClient {
         'POST' => _client.post(uri, headers: headers, body: encoded),
         'PUT' => _client.put(uri, headers: headers, body: encoded),
         'PATCH' => _client.patch(uri, headers: headers, body: encoded),
+        'DELETE' => _client.delete(uri, headers: headers),
         _ => throw ArgumentError('Unsupported HTTP method: $method'),
       };
     }

@@ -499,5 +499,22 @@ export function createMeRoutes(pool: QueryablePool): Hono<AuthEnv> {
     return c.json({ user: serializeUser(updated) }, 200);
   });
 
+  routes.delete("/me", async (c) => {
+    const principal = c.get("user");
+
+    await withTransaction(pool, async (client) => {
+      await client.query(
+        `DELETE FROM neon_auth."user" WHERE id = $1 RETURNING id`,
+        [principal.uid],
+      );
+      await client.query(
+        `DELETE FROM public.user_profiles WHERE uid = $1`,
+        [principal.uid],
+      );
+    });
+
+    return c.json({ deleted: true, uid: principal.uid }, 200);
+  });
+
   return routes;
 }

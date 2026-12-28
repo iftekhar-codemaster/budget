@@ -5,6 +5,8 @@ import 'core/notifications/reminder_service.dart';
 import 'core/router/app_router.dart';
 import 'core/theme/app_theme.dart';
 import 'data/providers/repository_providers.dart';
+import 'domain/models/app_user.dart';
+import 'features/shell/splash_loading_screen.dart';
 
 class HisabMateApp extends ConsumerWidget {
   const HisabMateApp({super.key});
@@ -14,6 +16,12 @@ class HisabMateApp extends ConsumerWidget {
     ref.watch(reminderStartupSyncProvider);
     final router = ref.watch(appRouterProvider);
     final themeMode = ref.watch(themeModeProvider);
+    final env = ref.watch(appEnvironmentProvider);
+    final demoOverride = ref.watch(demoModeOverrideProvider);
+    final authAsync = ref.watch(currentUserProvider);
+
+    final showBootstrapSplash =
+        env.isLiveMode && !demoOverride && authAsync is AsyncLoading<AppUser?>;
 
     return MaterialApp.router(
       title: 'HisabMate',
@@ -22,6 +30,12 @@ class HisabMateApp extends ConsumerWidget {
       darkTheme: AppTheme.dark,
       themeMode: themeMode,
       routerConfig: router,
+      builder: (context, child) {
+        if (showBootstrapSplash) {
+          return const SplashLoadingScreen();
+        }
+        return child ?? const SizedBox.shrink();
+      },
     );
   }
 }

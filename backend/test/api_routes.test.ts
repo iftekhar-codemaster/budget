@@ -747,4 +747,69 @@ describe("HisabMate Hono API — All 18 Endpoints & Invariants", () => {
       false,
     );
   });
+
+  it("cascades all user data on DELETE /v1/me and rejects subsequent bootstrap with 401", async () => {
+    const { req, pool } = makeTestHarness();
+    await req("GET", "/v1/bootstrap", "token-a");
+    await req("GET", "/v1/bootstrap", "token-b");
+
+    // Seed wallet tx, offline contact, local loan, linked contact, shared loan, and budget
+    await req("POST", "/v1/transactions/income", "token-a", {
+      id: "tx_del_income_a",
+      walletId: "wallet_cash",
+      amountPaisa: 50000,
+      note: "Allowance",
+    });
+    await req("PUT", "/v1/budgets/2026-12-01", "token-a", {
+      totalLimitPaisa: 600000,
+      startDate: "2026-12-01T00:00:00.000Z",
+      endDate: "2026-12-31T23:59:59.000Z",
+      categoryLimitsPaisa: { tong_snacks: 50000 },
+    });
+    await req("POST", "/v1/contacts/offline", "token-a", {
+      id: "c_del_mama",
+      displayName: "Tong Mama",
+      isPinned: false,
+    });
+    await req("POST", "/v1/loans", "token-a", {
+      id: "loan_del_local",
+      contactId: "c_del_mama",
+      isLending: true,
+      amountPaisa: 4000,
+      walletId: "wallet_cash",
+      note: "Tea",
+    });
+    await req("POST", "/v1/contacts/link", "token-a", {
+      targetUid: UID_B,
+      isPinned: true,
+    });
+    await req("POST", "/v1/loans", "token-a", {
+      id: "loan_del_shared",
+      counterpartyUid: UID_B,
+      isLending: true,
+      amountPaisa: 5000,
+      walletId: "wallet_cash",
+      note: "Shared tea",
+    });
+
+    const delRes = await req("DELETE", "/v1/me", "token-a");
+    assert.equal(delRes.status, 200);
+    assert.equal(delRes.json.deleted, true);
+    assert.equal(delRes.json.uid, UID_A);
+
+    assert.equal(pool.state.userProfiles.some((u) => u.uid === UID_A), false);
+    assert.equal(pool.state.wallets.some((w) => w.owner_uid === UID_A), false);
+    assert.equal(pool.state.walletTransactions.some((t) => t.owner_uid === UID_A), false);
+    assert.equal(pool.state.contacts.some((c) => c.owner_uid === UID_A || c.linked_uid === UID_A), false);
+    assert.equal(pool.state.sharedLoans.some((l) => l.participant_a_uid === UID_A || l.participant_b_uid === UID_A), false);
+    assert.equal(pool.state.localLoans.some((l) => l.owner_uid === UID_A), false);
+    assert.equal(pool.state.budgetPlans.some((b) => b.owner_uid === UID_A), false);
+
+    // User B remains intact
+    assert.equal(pool.state.userProfiles.some((u) => u.uid === UID_B), true);
+
+    // Old JWT for deleted User A must now fail with 401
+    const afterDel = await req("GET", "/v1/bootstrap", "token-a");
+    assert.equal(afterDel.status, 401);
+  });
 });

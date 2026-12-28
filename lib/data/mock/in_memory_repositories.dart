@@ -161,6 +161,16 @@ class InMemoryHostelStore
     _userCtrl.add(null);
   }
 
+  @override
+  Future<void> deleteAccount() async {
+    final uid = _currentUser?.uid;
+    if (uid != null) {
+      _directory.removeWhere((u) => u.uid == uid);
+    }
+    _currentUser = null;
+    _userCtrl.add(null);
+  }
+
   // ---------------------------------------------------------------------------
   // WalletRepository
   // ---------------------------------------------------------------------------

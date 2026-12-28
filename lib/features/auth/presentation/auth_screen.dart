@@ -2,13 +2,15 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../core/config/app_environment.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/utils/id_generator.dart';
+import '../../../core/widgets/hisab_mate_logo.dart';
 import '../../../data/providers/repository_providers.dart';
 
-/// Spark-tier Onboarding & Authentication Screen:
-/// 1. Continue with Google
+/// Onboarding & Authentication Screen:
+/// 1. Continue with Google (hidden in Neon Live mode until OAuth is configured)
 /// 2. Sign in / Register with Email (with Display Name, optional BD Phone & bKash)
 /// 3. Try Instant Hostel Demo Mode
 class AuthScreen extends ConsumerStatefulWidget {
@@ -130,6 +132,7 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final env = ref.watch(appEnvironmentProvider);
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
     final brightness = theme.brightness;
@@ -148,18 +151,7 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
         children: [
           Row(
             children: [
-              Container(
-                padding: const EdgeInsets.all(11),
-                decoration: BoxDecoration(
-                  color: Colors.white.withAlpha(40),
-                  borderRadius: BorderRadius.circular(16),
-                ),
-                child: const Icon(
-                  Icons.account_balance_wallet_rounded,
-                  color: Colors.white,
-                  size: 28,
-                ),
-              ),
+              const HisabMateLogo(size: 48, onGradientHero: true),
               const SizedBox(width: 12),
               Expanded(
                 child: Column(
@@ -257,18 +249,20 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
           ),
           const SizedBox(height: 14),
         ],
-        FilledButton.icon(
-          onPressed: _isBusy ? null : _handleGoogleSignIn,
-          icon: const Icon(Icons.login_rounded),
-          label: const Padding(
-            padding: EdgeInsets.symmetric(vertical: 14),
-            child: Text(
-              'Continue with Google',
-              style: TextStyle(fontWeight: FontWeight.w700),
+        if (env.backendMode != BackendMode.neonLive) ...[
+          FilledButton.icon(
+            onPressed: _isBusy ? null : _handleGoogleSignIn,
+            icon: const Icon(Icons.login_rounded),
+            label: const Padding(
+              padding: EdgeInsets.symmetric(vertical: 14),
+              child: Text(
+                'Continue with Google',
+                style: TextStyle(fontWeight: FontWeight.w700),
+              ),
             ),
           ),
-        ),
-        const SizedBox(height: 16),
+          const SizedBox(height: 16),
+        ],
         Card(
           child: Padding(
             padding: const EdgeInsets.all(16),
@@ -465,6 +459,28 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
           style: theme.textTheme.bodySmall?.copyWith(
             color: colorScheme.onSurfaceVariant,
           ),
+        ),
+        const SizedBox(height: 6),
+        Wrap(
+          alignment: WrapAlignment.center,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          spacing: 4,
+          children: [
+            TextButton(
+              onPressed: () => context.push('/legal/terms'),
+              child: const Text('Terms & Conditions'),
+            ),
+            Text(
+              '•',
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: colorScheme.onSurfaceVariant,
+              ),
+            ),
+            TextButton(
+              onPressed: () => context.push('/legal/privacy'),
+              child: const Text('Privacy Policy'),
+            ),
+          ],
         ),
       ],
     );

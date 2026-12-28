@@ -786,6 +786,25 @@ class NeonSyncStore
     _emitAll();
   }
 
+  @override
+  Future<void> deleteAccount() async {
+    final uid = _currentUser?.uid;
+    await _apiClient.deleteJson('/v1/me');
+    try {
+      final prefs = await _prefsFactory();
+      if (uid != null && uid.isNotEmpty) {
+        await prefs.remove(_cacheKey(uid));
+        await prefs.remove(_queueKey(uid));
+      }
+      await prefs.remove(_lastUidPrefsKey);
+    } catch (_) {
+      // Non-fatal if prefs unavailable.
+    }
+    await _authClient.clearLocalSession();
+    await _clearInMemoryState();
+    _emitAll();
+  }
+
   // ---------------------------------------------------------------------------
   // WalletRepository
   // ---------------------------------------------------------------------------

@@ -1,11 +1,11 @@
 {
-    "name": "hisab_mate",
-    "short_name": "hisab_mate",
+    "name": "HisabMate",
+    "short_name": "HisabMate",
     "start_url": ".",
     "display": "standalone",
-    "background_color": "#0175C2",
-    "theme_color": "#0175C2",
-    "description": "A new Flutter project.",
+    "background_color": "#F6F7FA",
+    "theme_color": "#7B72F7",
+    "description": "Offline-first hostel 1-on-1 Khata (Pabo/Debo), multi-wallet, and monthly budget tracker.",
     "orientation": "portrait-primary",
     "prefer_related_applications": false,
     "icons": [

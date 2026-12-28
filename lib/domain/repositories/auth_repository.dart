@@ -23,4 +23,6 @@ abstract class AuthRepository {
   Future<void> updateProfile(AppUser updatedUser);
 
   Future<void> signOut();
+
+  Future<void> deleteAccount();
 }

@@ -180,6 +180,26 @@ export class FakePgPool implements QueryablePool {
       const found = db.neonAuthUsers.filter((u) => u.id === params[0]);
       return { rows: structuredClone(found) as unknown as T[], rowCount: found.length };
     }
+    if (sql.startsWith('DELETE FROM neon_auth."user" WHERE id = $1')) {
+      const id = String(params[0]).toLowerCase();
+      const deleted = db.neonAuthUsers.filter((u) => u.id === id);
+      db.neonAuthUsers = db.neonAuthUsers.filter((u) => u.id !== id);
+      db.userProfiles = db.userProfiles.filter((u) => u.uid !== id);
+      db.wallets = db.wallets.filter((w) => w.owner_uid !== id);
+      db.walletTransactions = db.walletTransactions.filter((t) => t.owner_uid !== id);
+      db.budgetPlans = db.budgetPlans.filter((b) => b.owner_uid !== id);
+      db.connections = db.connections.filter((c) => c.user_a_uid !== id && c.user_b_uid !== id);
+      db.contacts = db.contacts.filter((c) => c.owner_uid !== id && c.linked_uid !== id);
+      db.sharedLoans = db.sharedLoans.filter((l) => l.participant_a_uid !== id && l.participant_b_uid !== id);
+      db.localLoans = db.localLoans.filter((l) => l.owner_uid !== id);
+      return { rows: deleted.map((u) => ({ id: u.id })) as unknown as T[], rowCount: deleted.length };
+    }
+    if (sql.startsWith("DELETE FROM public.user_profiles WHERE uid = $1")) {
+      const id = String(params[0]).toLowerCase();
+      const before = db.userProfiles.length;
+      db.userProfiles = db.userProfiles.filter((u) => u.uid !== id);
+      return { rows: [], rowCount: before - db.userProfiles.length };
+    }
 
     // --- public.user_profiles ---
     if (sql.startsWith("SELECT * FROM public.user_profiles WHERE uid = $1")) {

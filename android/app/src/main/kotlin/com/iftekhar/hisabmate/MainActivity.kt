@@ -1,4 +1,4 @@
-package com.iftekhar.hisabmate.hisab_mate
+package com.iftekhar.hisabmate
 
 import io.flutter.embedding.android.FlutterActivity
 

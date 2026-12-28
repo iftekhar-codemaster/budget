@@ -9,6 +9,7 @@ import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/utils/money.dart';
 import '../../../core/widgets/counterparty_resolution_card.dart';
+import '../../../core/widgets/hisab_mate_logo.dart';
 import '../../../data/providers/repository_providers.dart';
 import '../../../domain/enums/ledger_enums.dart';
 import '../../../domain/models/contact_person.dart';
@@ -35,10 +36,6 @@ class DashboardScreen extends ConsumerWidget {
     final demoOverride = ref.watch(demoModeOverrideProvider);
     final debtSummary = ref.watch(debtSummaryProvider);
     final uid = ref.watch(activeUidProvider);
-    final currentUser = switch (ref.watch(currentUserProvider)) {
-      AsyncData(:final value) => value,
-      _ => null,
-    };
     final theme = Theme.of(context);
     final brightness = theme.brightness;
     final isDark = brightness == Brightness.dark;
@@ -75,7 +72,6 @@ class DashboardScreen extends ConsumerWidget {
     );
     final topSummaries = debtSummary.contactSummaries.take(5).toList();
     final pendingEntries = debtSummary.pendingResolutionEntries;
-    final userInitials = _initialsFor(currentUser?.displayName ?? 'HM');
 
     return Scaffold(
       appBar: AppBar(
@@ -83,23 +79,7 @@ class DashboardScreen extends ConsumerWidget {
         title: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Container(
-              width: 36,
-              height: 36,
-              decoration: BoxDecoration(
-                color: isDark ? AppColors.indigoStart : AppColors.obsidian,
-                shape: BoxShape.circle,
-              ),
-              alignment: Alignment.center,
-              child: Text(
-                userInitials,
-                style: AppTheme.textStyle(
-                  fontSize: 13,
-                  fontWeight: FontWeight.w800,
-                  color: Colors.white,
-                ),
-              ),
-            ),
+            const HisabMateLogo(size: 34, borderRadius: 11),
             const SizedBox(width: 10),
             const Flexible(
               child: Text(
@@ -511,21 +491,6 @@ class DashboardScreen extends ConsumerWidget {
         },
       ),
     );
-  }
-
-  static String _initialsFor(String name) {
-    final parts = name
-        .trim()
-        .split(RegExp(r'\s+'))
-        .where((p) => p.isNotEmpty)
-        .toList();
-    if (parts.isEmpty) return 'HM';
-    if (parts.length == 1) {
-      return parts.first
-          .substring(0, math.min(2, parts.first.length))
-          .toUpperCase();
-    }
-    return '${parts.first[0]}${parts[1][0]}'.toUpperCase();
   }
 
   List<_UnifiedActivityItem> _buildUnifiedFeed({
