@@ -344,7 +344,15 @@ Future<void> registerLiveUserViaAuthUi(
   String? phone,
   String? bkash,
 }) async {
-  await scrollAndTap(tester, find.text('Register'));
+  final introNext = find.byKey(const ValueKey<String>('auth_intro_next_btn'));
+  if (introNext.evaluate().isNotEmpty) {
+    // Walk through the 3-step welcome tour: Next -> Next -> Sign Up
+    for (var i = 0; i < 3; i++) {
+      await scrollAndTap(tester, introNext);
+    }
+  } else {
+    await scrollAndTap(tester, find.text('Register'));
+  }
 
   final nameField = find.widgetWithText(TextFormField, 'Display Name');
   final emailField = find.widgetWithText(TextFormField, 'Email');
@@ -353,6 +361,19 @@ Future<void> registerLiveUserViaAuthUi(
   await tester.enterText(nameField, displayName);
   await tester.enterText(emailField, email);
   await tester.enterText(passwordField, password);
+
+  if (phone != null || bkash != null) {
+    final toggleOptional = find.byKey(
+      const ValueKey<String>('auth_toggle_optional_numbers_btn'),
+    );
+    final phoneField = find.widgetWithText(
+      TextFormField,
+      'BD Phone (Optional)',
+    );
+    if (toggleOptional.evaluate().isNotEmpty && phoneField.evaluate().isEmpty) {
+      await scrollAndTap(tester, toggleOptional);
+    }
+  }
 
   if (phone != null) {
     final phoneField = find.widgetWithText(

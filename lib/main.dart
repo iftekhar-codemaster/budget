@@ -1,6 +1,7 @@
 import 'package:firebase_core/firebase_core.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'app.dart';
 import 'core/config/app_environment.dart';
@@ -41,10 +42,20 @@ Future<void> main() async {
     isNeonConfigured: neonReady,
   );
 
+  AuthIntroState? initialAuthIntro;
+  try {
+    final prefs = await SharedPreferences.getInstance();
+    initialAuthIntro = AuthIntroNotifier.readFromPrefs(prefs);
+  } catch (_) {
+    initialAuthIntro = null;
+  }
+
   runApp(
     ProviderScope(
       overrides: [
         appEnvironmentProvider.overrideWithValue(env),
+        if (initialAuthIntro != null)
+          initialAuthIntroStateProvider.overrideWithValue(initialAuthIntro),
       ],
       child: const HisabMateApp(),
     ),

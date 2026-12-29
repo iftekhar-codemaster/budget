@@ -1082,7 +1082,12 @@ void main() {
         );
 
         expect(currentLocation(tester), '/auth');
+        expect(find.text('Welcome to HisabMate'), findsOneWidget);
+        expect(find.text('Skip'), findsOneWidget);
+        await scrollAndTap(tester, find.text('Skip'));
+        expect(find.text('Hi, Welcome Back 👋'), findsOneWidget);
         expect(find.text('Sign in with Email'), findsOneWidget);
+        expect(find.text('Continue with Google'), findsOneWidget);
         expect(find.text('Try Instant Hostel Demo Mode'), findsOneWidget);
       },
     );
@@ -1090,6 +1095,11 @@ void main() {
     testWidgets(
       'T1.F2: Email Sign-In authenticates existing user and navigates off /auth',
       (WidgetTester tester) async {
+        initE2eTestEnvironment(
+          initialPrefs: const <String, Object>{
+            'hisabmate_auth_intro_seen': true,
+          },
+        );
         final store = InMemoryHostelStore();
         await store.signOut();
 
@@ -1101,6 +1111,8 @@ void main() {
         );
 
         expect(currentLocation(tester), '/auth');
+        expect(find.text('Skip'), findsNothing);
+        expect(find.text('Hi, Welcome Back 👋'), findsOneWidget);
         await tester.enterText(
           find.widgetWithText(TextFormField, 'Email'),
           'iftekhar@hostel.edu.bd',
@@ -1152,6 +1164,9 @@ void main() {
         );
 
         expect(currentLocation(tester), '/auth');
+        if (find.text('Skip').evaluate().isNotEmpty) {
+          await scrollAndTap(tester, find.text('Skip'));
+        }
         expect(find.textContaining('Firebase Spark'), findsNothing);
         expect(find.textContaining('Spark Sync'), findsNothing);
         expect(find.textContaining('Neon'), findsWidgets);

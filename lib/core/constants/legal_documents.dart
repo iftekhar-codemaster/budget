@@ -119,6 +119,16 @@ class LegalDocuments {
 
   static const List<ChangelogEntry> changelog = <ChangelogEntry>[
     ChangelogEntry(
+      version: 'v1.6.0',
+      date: '2026-12-29',
+      highlights: <String>[
+        'Redesigned first-time welcome flow with a 3-step swipeable tour (Next → Next → Sign Up) and custom HisabMate illustrations.',
+        'Returning users now land directly on a clean "Hi, Welcome Back" Login screen with Remember Me email persistence and a 3-Step Tour replay link.',
+        'Streamlined Sign Up screen with an expandable optional BD Phone & bKash drawer and multi-color Google Sign-In pill button.',
+        'Clearer Google OAuth guidance when an email already has an Email & Password account (account_not_linked).',
+      ],
+    ),
+    ChangelogEntry(
       version: 'v1.5.0',
       date: 'Dec 2026',
       highlights: <String>[

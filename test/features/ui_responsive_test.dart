@@ -130,10 +130,22 @@ void main() {
       ['Category Spending Mix'],
     ),
     (
-      'AuthScreen',
-      () => const AuthScreen(),
-      ['Continue with Google', 'Try Instant Hostel Demo Mode'],
+      'AuthScreen (Intro)',
+      () => const AuthScreen(initialStage: AuthFlowStage.intro),
+      ['Welcome to HisabMate', 'Skip', 'Next'],
       const [],
+    ),
+    (
+      'AuthScreen (Login)',
+      () => const AuthScreen(initialStage: AuthFlowStage.login),
+      ['Hi, Welcome Back 👋', 'Continue with Google'],
+      ['Try Instant Hostel Demo Mode'],
+    ),
+    (
+      'AuthScreen (Register)',
+      () => const AuthScreen(initialStage: AuthFlowStage.register),
+      ['Create Your Account', 'Create Account with Email'],
+      ['Continue with Google'],
     ),
     (
       'ProfileSettingsScreen',

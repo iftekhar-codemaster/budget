@@ -271,6 +271,11 @@ void main() {
         );
         await tester.pumpAndSettle();
 
+        expect(find.text('Welcome to HisabMate'), findsOneWidget);
+        expect(find.text('Skip'), findsOneWidget);
+        await tester.tap(find.text('Skip'));
+        await tester.pumpAndSettle();
+
         expect(find.text('Continue with Google'), findsOneWidget);
         final demoButton = find.text('Try Instant Hostel Demo Mode');
         expect(demoButton, findsOneWidget);
@@ -355,6 +360,10 @@ void main() {
             child: const HisabMateApp(),
           ),
         );
+        await tester.pumpAndSettle();
+
+        expect(find.text('Welcome to HisabMate'), findsOneWidget);
+        await tester.tap(find.text('Skip'));
         await tester.pumpAndSettle();
 
         expect(find.text('Continue with Google'), findsOneWidget);

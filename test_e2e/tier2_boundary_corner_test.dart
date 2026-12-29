@@ -982,6 +982,11 @@ void main() {
     testWidgets(
       'T2.F1: AuthScreen validates invalid email, short password, and empty register display name',
       (WidgetTester tester) async {
+        initE2eTestEnvironment(
+          initialPrefs: const <String, Object>{
+            'hisabmate_auth_intro_seen': true,
+          },
+        );
         final store = InMemoryHostelStore();
         await store.signOut();
 

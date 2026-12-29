@@ -104,6 +104,132 @@ final themeModeProvider = NotifierProvider<ThemeModeNotifier, ThemeMode>(
   ThemeModeNotifier.new,
 );
 
+/// Persisted onboarding tour completion and Remember Me email state.
+class AuthIntroState {
+  const AuthIntroState({
+    this.hasSeenIntro = false,
+    this.rememberedEmail = '',
+    this.rememberMe = true,
+  });
+
+  final bool hasSeenIntro;
+  final String rememberedEmail;
+  final bool rememberMe;
+
+  AuthIntroState copyWith({
+    bool? hasSeenIntro,
+    String? rememberedEmail,
+    bool? rememberMe,
+  }) {
+    return AuthIntroState(
+      hasSeenIntro: hasSeenIntro ?? this.hasSeenIntro,
+      rememberedEmail: rememberedEmail ?? this.rememberedEmail,
+      rememberMe: rememberMe ?? this.rememberMe,
+    );
+  }
+}
+
+/// Optional synchronous seed populated in `main.dart` before `runApp` so
+/// returning users land directly on the Login screen on Frame 0.
+final initialAuthIntroStateProvider = Provider<AuthIntroState?>((ref) => null);
+
+class AuthIntroNotifier extends Notifier<AuthIntroState> {
+  static const String introSeenPrefsKey = 'hisabmate_auth_intro_seen';
+  static const String rememberedEmailPrefsKey = 'hisabmate_remembered_email';
+
+  bool _mutated = false;
+
+  static AuthIntroState readFromPrefs(SharedPreferences prefs) {
+    final explicitSeen = prefs.getBool(introSeenPrefsKey);
+    final remembered =
+        (prefs.getString(rememberedEmailPrefsKey) ?? '').trim();
+    final hasExistingFootprint = remembered.isNotEmpty ||
+        prefs.containsKey(NeonAuthClient.sessionCookiePrefsKey) ||
+        prefs.getKeys().any(
+              (k) =>
+                  k == ThemeModeNotifier.prefsKey ||
+                  k.startsWith('hisabmate_neon_cache_'),
+            );
+    return AuthIntroState(
+      hasSeenIntro: explicitSeen ?? hasExistingFootprint,
+      rememberedEmail: remembered,
+      rememberMe: true,
+    );
+  }
+
+  @override
+  AuthIntroState build() {
+    _mutated = false;
+    final seeded = ref.watch(initialAuthIntroStateProvider);
+    if (seeded != null) return seeded;
+    unawaited(_restoreFromPrefs());
+    return const AuthIntroState();
+  }
+
+  Future<void> _restoreFromPrefs() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      if (!ref.mounted || _mutated) return;
+      final restored = readFromPrefs(prefs);
+      if (state.hasSeenIntro != restored.hasSeenIntro ||
+          state.rememberedEmail != restored.rememberedEmail) {
+        state = restored;
+      }
+    } catch (_) {
+      // Ignore if SharedPreferences is unavailable in isolated tests.
+    }
+  }
+
+  Future<void> markIntroSeen() async {
+    _mutated = true;
+    state = state.copyWith(hasSeenIntro: true);
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setBool(introSeenPrefsKey, true);
+    } catch (_) {
+      // Ignore persistence failures gracefully.
+    }
+  }
+
+  void setRememberMe(bool value) {
+    _mutated = true;
+    state = state.copyWith(rememberMe: value);
+  }
+
+  Future<void> recordSuccessfulAuth({
+    String? email,
+    bool? rememberMe,
+  }) async {
+    _mutated = true;
+    final shouldRemember = rememberMe ?? state.rememberMe;
+    final cleanEmail = (email ?? '').trim();
+    final nextEmail = shouldRemember
+        ? (cleanEmail.isNotEmpty ? cleanEmail : state.rememberedEmail)
+        : '';
+    state = state.copyWith(
+      hasSeenIntro: true,
+      rememberMe: shouldRemember,
+      rememberedEmail: nextEmail,
+    );
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setBool(introSeenPrefsKey, true);
+      if (shouldRemember && nextEmail.isNotEmpty) {
+        await prefs.setString(rememberedEmailPrefsKey, nextEmail);
+      } else if (!shouldRemember) {
+        await prefs.remove(rememberedEmailPrefsKey);
+      }
+    } catch (_) {
+      // Ignore persistence failures gracefully.
+    }
+  }
+}
+
+final authIntroProvider =
+    NotifierProvider<AuthIntroNotifier, AuthIntroState>(
+  AuthIntroNotifier.new,
+);
+
 /// Allows switching into Hostel Demo Mode at runtime even when
 /// `BackendMode.neonLive` or `BackendMode.firebaseLive` is active.
 class DemoModeOverrideNotifier extends Notifier<bool> {

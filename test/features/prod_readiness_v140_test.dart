@@ -212,6 +212,9 @@ void main() {
 
         expect(find.byType(SplashLoadingScreen), findsNothing);
         expect(find.byType(AuthScreen), findsOneWidget);
+        expect(find.text('Welcome to HisabMate'), findsOneWidget);
+        await tester.tap(find.text('Skip'));
+        await tester.pumpAndSettle();
         // Google Sign-In is enabled in Neon Live mode in v1.5.0+.
         expect(find.text('Continue with Google'), findsOneWidget);
       },
@@ -231,7 +234,9 @@ void main() {
               ),
               authRepositoryProvider.overrideWithValue(InMemoryHostelStore()),
             ],
-            child: const MaterialApp(home: AuthScreen()),
+            child: const MaterialApp(
+              home: AuthScreen(initialStage: AuthFlowStage.login),
+            ),
           ),
         );
 

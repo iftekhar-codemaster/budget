@@ -458,6 +458,7 @@ class NeonSyncStore
     try {
       final prefs = await _prefsFactory();
       await prefs.setString(_lastUidPrefsKey, uid);
+      await prefs.setBool('hisabmate_auth_intro_seen', true);
       final snapshot = <String, dynamic>{
         'user': _currentUser?.toPrivateSettingsMap(),
         'wallets': _wallets.map(_walletToJson).toList(),

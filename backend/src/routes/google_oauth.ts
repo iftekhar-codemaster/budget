@@ -198,11 +198,16 @@ export function createGoogleOAuthRoutes(pool: QueryablePool): Hono {
          WHERE attempt_id = $1 AND expires_at > now()`,
         [attemptId, safeMsg],
       );
+      const isAccountNotLinked = errParam === "account_not_linked";
       return c.html(
         renderCallbackHtml({
           ok: false,
-          title: "Sign-In Cancelled",
-          message: safeMsg,
+          title: isAccountNotLinked
+            ? "Account Already Exists"
+            : "Sign-In Cancelled",
+          message: isAccountNotLinked
+            ? "This email already has an Email & Password account in HisabMate. Return to the app and sign in with your password."
+            : safeMsg,
         }),
         200,
       );
