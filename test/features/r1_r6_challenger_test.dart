@@ -819,7 +819,7 @@ void main() {
         await tester.pumpAndSettle();
 
         final snackBar = tester.widget<SnackBar>(find.byType(SnackBar));
-        expect(snackBar.margin, const EdgeInsets.fromLTRB(16, 0, 16, 92));
+        expect(snackBar.margin, const EdgeInsets.fromLTRB(16, 0, 16, 16));
         expect(find.byType(CounterpartyResolutionCard), findsNothing);
 
         // Switch to Khata -> pending card is also cleared there
@@ -830,7 +830,7 @@ void main() {
     );
 
     testWidgets(
-      'ContactLedgerScreen uses clearFloatingNav: false toast margin (16px bottom) on CounterpartyResolution, Copy Receipt, and Settle Up',
+      'ContactLedgerScreen uses clearFloatingNav: false toast margin (12px bottom) on CounterpartyResolution, Copy Receipt, and Settle Up',
       (WidgetTester tester) async {
         final store = InMemoryHostelStore(
           seedClock: DateTime(2026, 12, 15, 14, 0),
@@ -851,7 +851,7 @@ void main() {
         await tester.pumpAndSettle();
 
         final sb1 = tester.widget<SnackBar>(find.byType(SnackBar));
-        expect(sb1.margin, const EdgeInsets.fromLTRB(16, 0, 16, 16));
+        expect(sb1.margin, const EdgeInsets.fromLTRB(16, 0, 16, 12));
 
         // 2) Settle Up on ContactLedgerScreen
         await tester.tap(find.text('Settle Up'));
@@ -860,7 +860,7 @@ void main() {
         await tester.pumpAndSettle();
 
         final sb2 = tester.widget<SnackBar>(find.byType(SnackBar));
-        expect(sb2.margin, const EdgeInsets.fromLTRB(16, 0, 16, 16));
+        expect(sb2.margin, const EdgeInsets.fromLTRB(16, 0, 16, 12));
         expect(find.text('UNDO'), findsOneWidget);
       },
     );

@@ -50,7 +50,7 @@ class LegalDocuments {
     summary:
         'HisabMate is a personal, offline-first bookkeeping ledger for hostel micro-loans, wallets, and budgets — not a bank, wallet provider, or MFS.',
     githubUrl:
-        'https://github.com/iftekhar-codemaster/budget/blob/main/TERMS_AND_CONDITIONS.md',
+        'https://github.com/itxiftekhar/budget/blob/main/TERMS_AND_CONDITIONS.md',
     sections: <LegalSection>[
       LegalSection(
         heading: '1. Personal Ledger Purpose (Not a Bank or MFS)',
@@ -87,7 +87,7 @@ class LegalDocuments {
     summary:
         'We store only what is needed to sync your wallets, budgets, and 1-on-1 Khata with Neon Auth & Postgres. We never sell data or include ad trackers.',
     githubUrl:
-        'https://github.com/iftekhar-codemaster/budget/blob/main/PRIVACY_POLICY.md',
+        'https://github.com/itxiftekhar/budget/blob/main/PRIVACY_POLICY.md',
     sections: <LegalSection>[
       LegalSection(
         heading: '1. Data We Collect',
@@ -118,6 +118,17 @@ class LegalDocuments {
   );
 
   static const List<ChangelogEntry> changelog = <ChangelogEntry>[
+    ChangelogEntry(
+      version: 'v1.5.0',
+      date: 'Dec 2026',
+      highlights: <String>[
+        'Enabled Google Sign-In on Neon mobile via secure browser OAuth handoff.',
+        'Icon-only floating bottom navigation bar with auto-sync on resume & tab switches.',
+        'Automatic two-way pinned roommate linking when adding via QR or Hostel Code.',
+        'Fixed Android notification small-icon format, runtime permission prompts, and added 1-tap Test Notification.',
+        'Interactive Effective Net & Safe Today formula breakdown sheet, live cycle day countdown, local timezone normalization, and decluttered UX.',
+      ],
+    ),
     ChangelogEntry(
       version: 'v1.4.0',
       date: 'Dec 2026',

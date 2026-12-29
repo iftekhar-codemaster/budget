@@ -650,11 +650,41 @@ class NeonSyncStore
     yield* _userCtrl.stream;
   }
 
+  bool _googleCancelled = false;
+
+  void cancelPendingGoogleSignIn() {
+    _googleCancelled = true;
+  }
+
   @override
   Future<AppUser> signInWithGoogle() async {
-    throw const NeonAuthException(
-      'Google Sign-In is not enabled for Neon mobile builds yet. Please use Email & Password.',
+    _googleCancelled = false;
+    final sessionUser = await _authClient.signInWithGoogle(
+      isCancelled: () => _googleCancelled,
     );
+    _initialized = true;
+    await _loadLocalState(sessionUser.id);
+    final payload = await _apiClient.getJson('/v1/bootstrap');
+    _applyBootstrapPayload(payload);
+    final user = _currentUser ??
+        AppUser(
+          uid: sessionUser.id,
+          displayName: sessionUser.name,
+          shortCode: IdGenerator.generateShortCode(),
+          email: sessionUser.email,
+          photoUrl: sessionUser.image,
+        );
+    _currentUser = user;
+    await _saveLocalState(user.uid);
+    _setSyncStatus(
+      SyncStatusSnapshot(
+        state: SyncState.synced,
+        pendingMutations: _pendingQueue.length,
+        lastSyncedAt: DateTime.now(),
+      ),
+    );
+    _emitAll();
+    return user;
   }
 
   @override
@@ -1629,7 +1659,30 @@ class NeonSyncStore
       referenceDate: DateTime.now(),
       cycleStartDay: cycleStartDay,
     );
-    return _budgetPlans[window.cycleKey] ??
+    final exact = _budgetPlans[window.cycleKey];
+    if (exact != null && exact.totalLimitPaisa > 0) {
+      return exact;
+    }
+
+    BudgetPlan? latestNonZero;
+    for (final plan in _budgetPlans.values) {
+      if (plan.totalLimitPaisa <= 0) continue;
+      if (latestNonZero == null ||
+          plan.startDate.isAfter(latestNonZero.startDate)) {
+        latestNonZero = plan;
+      }
+    }
+    if (latestNonZero != null) {
+      return BudgetPlan(
+        cycleKey: window.cycleKey,
+        totalLimitPaisa: latestNonZero.totalLimitPaisa,
+        startDate: window.startDate,
+        endDate: window.endDate,
+        categoryLimitsPaisa: latestNonZero.categoryLimitsPaisa,
+      );
+    }
+
+    return exact ??
         BudgetPlan(
           cycleKey: window.cycleKey,
           totalLimitPaisa: 600000,

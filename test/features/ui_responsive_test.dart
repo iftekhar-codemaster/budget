@@ -434,12 +434,21 @@ void main() {
               await tester.pumpAndSettle();
             }
 
-            // Switch across all 4 shell tabs using Tooltip (inactive tabs hide text)
-            for (final label in ['Khata', 'Wallets', 'Budget', 'Home']) {
-              await tester.tap(find.byTooltip(label));
+            // Switch across all 5 icon-only shell tabs using Tooltip
+            const tabAssertions = <String, String>{
+              'Khata': '1-on-1 Khata (Pabo / Debo)',
+              'Wallets': 'Wallets (Cash / bKash / Nagad)',
+              'Budget': 'Monthly Budget & Spending',
+              'Profile': 'Profile & Settings',
+            };
+            for (final entry in tabAssertions.entries) {
+              await tester.tap(find.byTooltip(entry.key));
               await tester.pumpAndSettle();
-              expect(find.text(label), findsOneWidget);
+              expect(find.text(entry.value), findsOneWidget);
             }
+            await tester.tap(find.byTooltip('Home'));
+            await tester.pumpAndSettle();
+            expect(find.text('HisabMate'), findsOneWidget);
 
             // Open Quick Log modal via Dashboard notched Quick Log button
             await tester.tap(find.text('Quick Log'));

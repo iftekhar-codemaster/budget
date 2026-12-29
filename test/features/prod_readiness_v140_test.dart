@@ -104,7 +104,7 @@ void main() {
           jsonEncode({
             'tag_name': 'v1.5.0',
             'html_url':
-                'https://github.com/iftekhar-codemaster/budget/releases/tag/v1.5.0',
+                'https://github.com/itxiftekhar/budget/releases/tag/v1.5.0',
             'body': 'Bug fixes and speed improvements.',
             'assets': [
               {
@@ -144,7 +144,7 @@ void main() {
           jsonEncode({
             'tag_name': 'v1.4.0',
             'html_url':
-                'https://github.com/iftekhar-codemaster/budget/releases/tag/v1.4.0',
+                'https://github.com/itxiftekhar/budget/releases/tag/v1.4.0',
             'assets': const <Object>[],
           }),
           200,
@@ -212,8 +212,8 @@ void main() {
 
         expect(find.byType(SplashLoadingScreen), findsNothing);
         expect(find.byType(AuthScreen), findsOneWidget);
-        // Google Sign-In must stay hidden in Neon Live mode.
-        expect(find.text('Continue with Google'), findsNothing);
+        // Google Sign-In is enabled in Neon Live mode in v1.5.0+.
+        expect(find.text('Continue with Google'), findsOneWidget);
       },
     );
 

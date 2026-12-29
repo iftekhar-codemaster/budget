@@ -1,7 +1,10 @@
 import 'dart:convert';
+import 'dart:math';
 
+import 'package:crypto/crypto.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/config/neon_config.dart';
 
@@ -44,18 +47,24 @@ class NeonAuthSessionUser {
 /// - Sends `Origin: NeonConfig.authOrigin` on every `POST` request.
 /// - Persists the `__Secure-neon-auth.session_token` cookie in `SharedPreferences`.
 /// - Caches the 15-minute EdDSA JWT from `GET /token` and refreshes it automatically.
+/// - Supports Google Sign-In via secure browser OAuth handoff on `/auth/google/*`.
 class NeonAuthClient {
   NeonAuthClient({
     http.Client? httpClient,
     String? authBaseUrl,
     String? authOrigin,
+    String? apiBaseUrl,
     Future<SharedPreferences> Function()? prefsFactory,
+    Future<bool> Function(Uri url)? externalBrowserLauncher,
   })  : _client = httpClient ?? http.Client(),
         _authBaseUrl = _stripTrailingSlash(
           authBaseUrl ?? NeonConfig.authBaseUrl,
         ),
         _authOrigin = _stripTrailingSlash(authOrigin ?? NeonConfig.authOrigin),
-        _prefsFactory = prefsFactory ?? SharedPreferences.getInstance;
+        _apiBaseUrl = _stripTrailingSlash(apiBaseUrl ?? NeonConfig.apiBaseUrl),
+        _prefsFactory = prefsFactory ?? SharedPreferences.getInstance,
+        _externalBrowserLauncher = externalBrowserLauncher ??
+            ((uri) => launchUrl(uri, mode: LaunchMode.externalApplication));
 
   static const String sessionCookiePrefsKey = 'hisabmate_neon_session_cookie';
   static const Duration _jwtRefreshBuffer = Duration(seconds: 60);
@@ -63,7 +72,9 @@ class NeonAuthClient {
   final http.Client _client;
   final String _authBaseUrl;
   final String _authOrigin;
+  final String _apiBaseUrl;
   final Future<SharedPreferences> Function() _prefsFactory;
+  final Future<bool> Function(Uri url) _externalBrowserLauncher;
 
   String? _cookieHeader;
   bool _cookieLoaded = false;
@@ -159,6 +170,182 @@ class NeonAuthClient {
       );
     }
     return NeonAuthSessionUser.fromJson(userRaw);
+  }
+
+  /// Signs in with Google via Neon Auth's browser OAuth flow and the backend's
+  /// short-lived verifier handoff (`/auth/google/start` -> `/callback` -> `/poll`).
+  Future<NeonAuthSessionUser> signInWithGoogle({
+    bool Function()? isCancelled,
+    Duration pollInterval = const Duration(milliseconds: 1200),
+    Duration timeout = const Duration(minutes: 3),
+  }) async {
+    final attemptId = 'hm_oauth_${_randomHex(16)}';
+    final pollToken = _randomHex(32);
+    final pollTokenHash = sha256.convert(utf8.encode(pollToken)).toString();
+
+    // 1. Register hashed poll token on our API.
+    final startUri = Uri.parse('$_apiBaseUrl/auth/google/start');
+    final startRes = await _client.post(
+      startUri,
+      headers: const <String, String>{
+        'Content-Type': 'application/json',
+        'Accept': 'application/json',
+      },
+      body: jsonEncode(<String, dynamic>{
+        'attemptId': attemptId,
+        'pollTokenHash': pollTokenHash,
+      }),
+    );
+    if (startRes.statusCode < 200 || startRes.statusCode >= 300) {
+      throw _extractError(
+        startRes,
+        fallback: 'Could not start Google Sign-In session.',
+      );
+    }
+
+    // 2. Ask Neon Auth for the Google authorization URL + challenge cookie.
+    final callbackUrl = '$_apiBaseUrl/auth/google/callback?attempt=$attemptId';
+    final socialRes = await _postJson(
+      '/sign-in/social',
+      <String, dynamic>{
+        'provider': 'google',
+        'callbackURL': callbackUrl,
+        'disableRedirect': true,
+      },
+      includeCookie: false,
+    );
+    final rawSetCookie = _headerIgnoreCase(socialRes.headers, 'set-cookie') ?? '';
+    final challengeCookies = extractChallengeCookies(rawSetCookie);
+    final socialBody = _decodeJsonMap(socialRes.body);
+    final oauthUrl = (socialBody?['url'] as String?)?.trim() ?? '';
+    if (oauthUrl.isEmpty || challengeCookies == null || challengeCookies.isEmpty) {
+      throw const NeonAuthException(
+        'Neon Auth did not return a valid Google Sign-In URL.',
+      );
+    }
+
+    // 3. Open Google Sign-In in the system browser / Chrome Custom Tab.
+    final launched = await _externalBrowserLauncher(Uri.parse(oauthUrl));
+    if (!launched) {
+      throw const NeonAuthException(
+        'Could not open browser for Google Sign-In.',
+      );
+    }
+
+    // 4. Poll until the browser callback delivers the one-time verifier.
+    final deadline = DateTime.now().add(timeout);
+    String? verifier;
+    while (DateTime.now().isBefore(deadline)) {
+      if (isCancelled?.call() == true) {
+        throw const NeonAuthException('Google sign-in cancelled.');
+      }
+      await Future<void>.delayed(pollInterval);
+      if (isCancelled?.call() == true) {
+        throw const NeonAuthException('Google sign-in cancelled.');
+      }
+
+      final pollUri = Uri.parse(
+        '$_apiBaseUrl/auth/google/poll?attempt=${Uri.encodeQueryComponent(attemptId)}',
+      );
+      final pollRes = await _client.get(
+        pollUri,
+        headers: <String, String>{
+          'Accept': 'application/json',
+          'X-Poll-Token': pollToken,
+        },
+      );
+      if (pollRes.statusCode == 404) {
+        throw const NeonAuthException(
+          'Google sign-in session expired. Please try again.',
+          statusCode: 404,
+        );
+      }
+      if (pollRes.statusCode < 200 || pollRes.statusCode >= 300) {
+        throw _extractError(
+          pollRes,
+          fallback: 'Failed while waiting for Google Sign-In.',
+        );
+      }
+      final pollBody = _decodeJsonMap(pollRes.body);
+      final status = pollBody?['status'] as String?;
+      if (status == 'pending') continue;
+      if (status == 'error') {
+        throw NeonAuthException(
+          (pollBody?['error'] as String?) ?? 'Google sign-in failed.',
+        );
+      }
+      if (status == 'complete') {
+        verifier = (pollBody?['verifier'] as String?)?.trim();
+        break;
+      }
+    }
+
+    if (verifier == null || verifier.isEmpty) {
+      throw const NeonAuthException(
+        'Google sign-in timed out. Please try again.',
+      );
+    }
+
+    // 5. Exchange the verifier + challenge cookie for a Neon Auth session cookie.
+    final exchangeUri = Uri.parse(
+      '$_authBaseUrl/get-session?neon_auth_session_verifier=${Uri.encodeQueryComponent(verifier)}',
+    );
+    final sessionRes = await _client.get(
+      exchangeUri,
+      headers: <String, String>{
+        'Accept': 'application/json',
+        'Origin': _authOrigin,
+        'Cookie': challengeCookies,
+      },
+    );
+    if (sessionRes.statusCode < 200 || sessionRes.statusCode >= 300) {
+      throw _extractError(
+        sessionRes,
+        fallback: 'Could not finalize Google Sign-In session.',
+      );
+    }
+
+    await _captureSessionHeaders(sessionRes);
+    final sessionBody = _decodeJsonMap(sessionRes.body);
+    final userRaw = sessionBody?['user'];
+    if (userRaw is Map<String, dynamic>) {
+      return NeonAuthSessionUser.fromJson(userRaw);
+    }
+
+    final fetched = await getSession();
+    if (fetched != null) {
+      return fetched;
+    }
+    throw const NeonAuthException(
+      'Google Sign-In completed, but no active session was returned.',
+    );
+  }
+
+  static String _randomHex(int byteCount) {
+    final rng = Random.secure();
+    final bytes = List<int>.generate(byteCount, (_) => rng.nextInt(256));
+    final buffer = StringBuffer();
+    for (final b in bytes) {
+      buffer.write(b.toRadixString(16).padLeft(2, '0'));
+    }
+    return buffer.toString();
+  }
+
+  /// Extracts all `session_challenge` / `session_challange` cookies from a
+  /// `Set-Cookie` header (handling Neon Auth's spelling variants).
+  static String? extractChallengeCookies(String rawSetCookie) {
+    final matches = RegExp(
+      r'((?:__Secure-)?neon-auth\.session_chall[ea]nge=[^;,\s]+)',
+    ).allMatches(rawSetCookie);
+    final cookies = <String>{};
+    for (final m in matches) {
+      final value = m.group(1);
+      if (value != null && value.isNotEmpty) {
+        cookies.add(value);
+      }
+    }
+    if (cookies.isEmpty) return null;
+    return cookies.join('; ');
   }
 
   /// Calls `GET /get-session`. Returns `null` when Better Auth responds with

@@ -191,7 +191,7 @@ void main() {
         await tester.pumpAndSettle();
         await tester.tap(find.text('৳40').first);
         await tester.pumpAndSettle();
-        await tester.tap(find.text('Lent ৳40').first);
+        await tester.tap(find.text('Tap · +৳40').first);
         await tester.pumpAndSettle();
 
         // Verify Wallets & Khata updated while Budget Cycle Spent stayed unchanged.

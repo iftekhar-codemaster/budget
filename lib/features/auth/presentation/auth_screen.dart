@@ -2,15 +2,15 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
-import '../../../core/config/app_environment.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/utils/id_generator.dart';
 import '../../../core/widgets/hisab_mate_logo.dart';
+import '../../../data/neon/neon_sync_store.dart';
 import '../../../data/providers/repository_providers.dart';
 
 /// Onboarding & Authentication Screen:
-/// 1. Continue with Google (hidden in Neon Live mode until OAuth is configured)
+/// 1. Continue with Google (Neon Auth browser handoff / Firebase / Demo)
 /// 2. Sign in / Register with Email (with Display Name, optional BD Phone & bKash)
 /// 3. Try Instant Hostel Demo Mode
 class AuthScreen extends ConsumerStatefulWidget {
@@ -30,6 +30,7 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
 
   bool _isRegisterMode = false;
   bool _isBusy = false;
+  bool _isGoogleBusy = false;
   bool _obscurePassword = true;
   String? _errorMessage;
 
@@ -43,10 +44,25 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
     super.dispose();
   }
 
+  void _cancelGoogleSignIn() {
+    final repo = ref.read(authRepositoryProvider);
+    if (repo is NeonSyncStore) {
+      repo.cancelPendingGoogleSignIn();
+    }
+    if (mounted) {
+      setState(() {
+        _isGoogleBusy = false;
+        _isBusy = false;
+        _errorMessage = null;
+      });
+    }
+  }
+
   Future<void> _handleGoogleSignIn() async {
     if (_isBusy) return;
     setState(() {
       _isBusy = true;
+      _isGoogleBusy = true;
       _errorMessage = null;
     });
     try {
@@ -57,11 +73,17 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
       }
     } catch (e) {
       if (mounted) {
-        setState(() => _errorMessage = 'Google sign-in failed: $e');
+        final msg = e.toString().replaceFirst('Exception: ', '');
+        if (!msg.toLowerCase().contains('cancelled')) {
+          setState(() => _errorMessage = 'Google sign-in failed: $msg');
+        }
       }
     } finally {
       if (mounted) {
-        setState(() => _isBusy = false);
+        setState(() {
+          _isGoogleBusy = false;
+          _isBusy = false;
+        });
       }
     }
   }
@@ -138,6 +160,7 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
     final brightness = theme.brightness;
     final deboColor = AppColors.deboFor(brightness);
     final warningColor = AppColors.warningFor(brightness);
+    final accentColor = AppColors.accentFor(brightness);
 
     final heroBanner = Container(
       padding: const EdgeInsets.all(24),
@@ -201,7 +224,9 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
               borderRadius: BorderRadius.circular(999),
             ),
             child: Text(
-              'Neon Cloud Sync • Offline-First',
+              env.isNeonLive
+                  ? 'Neon Cloud Sync • Offline-First'
+                  : 'Offline-First Hostel Ledger',
               style: AppTheme.textStyle(
                 color: AppColors.obsidian,
                 fontSize: 11.5,
@@ -249,20 +274,56 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
           ),
           const SizedBox(height: 14),
         ],
-        if (env.backendMode != BackendMode.neonLive) ...[
-          FilledButton.icon(
-            onPressed: _isBusy ? null : _handleGoogleSignIn,
-            icon: const Icon(Icons.login_rounded),
-            label: const Padding(
-              padding: EdgeInsets.symmetric(vertical: 14),
-              child: Text(
-                'Continue with Google',
-                style: TextStyle(fontWeight: FontWeight.w700),
-              ),
+        FilledButton.icon(
+          onPressed: _isBusy ? null : _handleGoogleSignIn,
+          icon: _isGoogleBusy
+              ? const SizedBox(
+                  width: 18,
+                  height: 18,
+                  child: CircularProgressIndicator(
+                    strokeWidth: 2,
+                    color: Colors.white,
+                  ),
+                )
+              : const Icon(Icons.login_rounded),
+          label: const Padding(
+            padding: EdgeInsets.symmetric(vertical: 14),
+            child: Text(
+              'Continue with Google',
+              style: TextStyle(fontWeight: FontWeight.w700),
             ),
           ),
-          const SizedBox(height: 16),
+        ),
+        if (_isGoogleBusy) ...[
+          const SizedBox(height: 8),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+            decoration: BoxDecoration(
+              color: accentColor.withAlpha(18),
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(color: accentColor.withAlpha(60)),
+            ),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    'Waiting for Google Sign-In in browser...',
+                    style: TextStyle(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w600,
+                      color: accentColor,
+                    ),
+                  ),
+                ),
+                TextButton(
+                  onPressed: _cancelGoogleSignIn,
+                  child: const Text('Cancel'),
+                ),
+              ],
+            ),
+          ),
         ],
+        const SizedBox(height: 16),
         Card(
           child: Padding(
             padding: const EdgeInsets.all(16),

@@ -114,7 +114,7 @@ void main() {
       expect(snackBar.behavior, SnackBarBehavior.floating);
       expect(
         snackBar.margin,
-        const EdgeInsets.fromLTRB(16, 0, 16, 92),
+        const EdgeInsets.fromLTRB(16, 0, 16, 16),
       );
       expect(find.text('Lent ৳50 to Rakib'), findsOneWidget);
       expect(find.text('UNDO'), findsOneWidget);
@@ -357,15 +357,22 @@ void main() {
             // No FloatingActionButton in AppShellScreen
             expect(find.byType(FloatingActionButton), findsNothing);
 
-            // All 4 nav keys present; Home is active (visible label), inactive labels hidden
-            expect(find.byKey(const ValueKey('nav_home')), findsOneWidget);
-            expect(find.byKey(const ValueKey('nav_khata')), findsOneWidget);
-            expect(find.byKey(const ValueKey('nav_wallets')), findsOneWidget);
-            expect(find.byKey(const ValueKey('nav_budget')), findsOneWidget);
-            expect(find.text('Home'), findsOneWidget);
-            expect(find.text('Khata'), findsNothing);
-            expect(find.text('Wallets'), findsNothing);
-            expect(find.text('Budget'), findsNothing);
+            // All 5 icon-only nav keys present; zero visible label strings inside nav pills
+            const navLabels = <String, String>{
+              'nav_home': 'Home',
+              'nav_khata': 'Khata',
+              'nav_wallets': 'Wallets',
+              'nav_budget': 'Budget',
+              'nav_profile': 'Profile',
+            };
+            for (final entry in navLabels.entries) {
+              final navItem = find.byKey(ValueKey(entry.key));
+              expect(navItem, findsOneWidget);
+              expect(
+                find.descendant(of: navItem, matching: find.text(entry.value)),
+                findsNothing,
+              );
+            }
 
             // Pending resolution badge visible on Khata
             expect(find.byType(Badge), findsOneWidget);
@@ -373,25 +380,27 @@ void main() {
             // Switch to Khata
             await tester.tap(find.byKey(const ValueKey('nav_khata')));
             await tester.pumpAndSettle();
-            expect(find.text('Khata'), findsOneWidget);
-            expect(find.text('Home'), findsNothing);
+            expect(find.text('1-on-1 Khata (Pabo / Debo)'), findsOneWidget);
 
             // Switch to Wallets
             await tester.tap(find.byTooltip('Wallets'));
             await tester.pumpAndSettle();
-            expect(find.text('Wallets'), findsOneWidget);
-            expect(find.text('Khata'), findsNothing);
+            expect(find.text('Wallets (Cash / bKash / Nagad)'), findsOneWidget);
 
             // Switch to Budget
             await tester.tap(find.byKey(const ValueKey('nav_budget')));
             await tester.pumpAndSettle();
-            expect(find.text('Budget'), findsOneWidget);
-            expect(find.text('Wallets'), findsNothing);
+            expect(find.text('Monthly Budget & Spending'), findsOneWidget);
+
+            // Switch to Profile
+            await tester.tap(find.byKey(const ValueKey('nav_profile')));
+            await tester.pumpAndSettle();
+            expect(find.text('Profile & Settings'), findsOneWidget);
 
             // Switch back to Home
             await tester.tap(find.byTooltip('Home'));
             await tester.pumpAndSettle();
-            expect(find.text('Home'), findsOneWidget);
+            expect(find.text('HisabMate'), findsOneWidget);
           } finally {
             FlutterError.onError = prevOnError;
           }

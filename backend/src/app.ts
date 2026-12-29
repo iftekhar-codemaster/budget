@@ -10,6 +10,7 @@ import type { QueryablePool } from "./db";
 import { ApiError, getPgErrorCode } from "./errors";
 import { createBudgetRoutes } from "./routes/budgets";
 import { createContactRoutes } from "./routes/contacts";
+import { createGoogleOAuthRoutes } from "./routes/google_oauth";
 import { createLoanRoutes } from "./routes/loans";
 import { createMeRoutes } from "./routes/me";
 import { createWalletRoutes } from "./routes/wallets";
@@ -28,7 +29,7 @@ export function createApp(deps: AppDeps): Hono {
     cors({
       origin: "*",
       allowMethods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
-      allowHeaders: ["Authorization", "Content-Type"],
+      allowHeaders: ["Authorization", "Content-Type", "X-Poll-Token"],
       maxAge: 86400,
     }),
   );
@@ -61,6 +62,9 @@ export function createApp(deps: AppDeps): Hono {
   app.get("/health", (c) => {
     return c.json({ ok: true, service: "hisabmate-api" }, 200);
   });
+
+  // Public Google OAuth mobile handoff routes (no Bearer JWT required).
+  app.route("/auth/google", createGoogleOAuthRoutes(deps.pool));
 
   const v1 = new Hono<AuthEnv>();
   v1.use("*", createAuthMiddleware(deps.verifyToken ?? defaultVerifyNeonJwt));

@@ -839,28 +839,86 @@ class _SetupWizardScreenState extends ConsumerState<SetupWizardScreen> {
             }).toList(),
           ),
           const SizedBox(height: 16),
-          DropdownButtonFormField<int>(
-            isExpanded: true,
-            initialValue: _cycleStartDay,
-            decoration: const InputDecoration(
-              labelText: 'Budget Cycle Reset Day',
-              prefixIcon: Icon(Icons.calendar_today_rounded),
-            ),
-            items: List<DropdownMenuItem<int>>.generate(28, (idx) {
-              final day = idx + 1;
-              return DropdownMenuItem<int>(
-                value: day,
-                child: Text(
-                  'Day $day of every month',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
+          Builder(
+            builder: (context) {
+              final todayDay = DateTime.now().day.clamp(1, 28);
+              final previewWindow = LedgerCalculator.activeCycleWindow(
+                referenceDate: DateTime.now(),
+                cycleStartDay: _cycleStartDay,
               );
-            }),
-            onChanged: (value) {
-              if (value != null) {
-                setState(() => _cycleStartDay = value);
-              }
+              final todayStart = DateTime(
+                DateTime.now().year,
+                DateTime.now().month,
+                DateTime.now().day,
+              );
+              final endDayStart = DateTime(
+                previewWindow.endDate.year,
+                previewWindow.endDate.month,
+                previewWindow.endDate.day,
+              );
+              final daysLeft = todayStart.isAfter(endDayStart)
+                  ? 1
+                  : endDayStart.difference(todayStart).inDays + 1;
+              final capPaisa = _parsePositivePaisa(_budgetLimitCtrl.text) ?? 600000;
+              final safeDaily = capPaisa ~/ daysLeft;
+              const months = <String>[
+                'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
+                'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec',
+              ];
+              final rangeLabel =
+                  '${months[previewWindow.startDate.month - 1]} ${previewWindow.startDate.day} – ${months[previewWindow.endDate.month - 1]} ${previewWindow.endDate.day}';
+
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      ChoiceChip(
+                        label: Text('Start Today (Day $todayDay)'),
+                        selected: _cycleStartDay == todayDay,
+                        onSelected: (_) =>
+                            setState(() => _cycleStartDay = todayDay),
+                      ),
+                      ChoiceChip(
+                        label: const Text('1st of Month (Day 1)'),
+                        selected: _cycleStartDay == 1,
+                        onSelected: (_) => setState(() => _cycleStartDay = 1),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 10),
+                  DropdownButtonFormField<int>(
+                    key: ValueKey<int>(_cycleStartDay),
+                    isExpanded: true,
+                    initialValue: _cycleStartDay,
+                    decoration: InputDecoration(
+                      labelText: 'Budget Cycle Reset Day',
+                      prefixIcon: const Icon(Icons.calendar_today_rounded),
+                      helperText:
+                          '$rangeLabel • $daysLeft ${daysLeft == 1 ? 'day' : 'days'} left • Safe pace: ${Money.format(safeDaily)}/day',
+                      helperMaxLines: 2,
+                    ),
+                    items: List<DropdownMenuItem<int>>.generate(28, (idx) {
+                      final day = idx + 1;
+                      return DropdownMenuItem<int>(
+                        value: day,
+                        child: Text(
+                          'Day $day of every month',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      );
+                    }),
+                    onChanged: (value) {
+                      if (value != null) {
+                        setState(() => _cycleStartDay = value);
+                      }
+                    },
+                  ),
+                ],
+              );
             },
           ),
           const SizedBox(height: 16),

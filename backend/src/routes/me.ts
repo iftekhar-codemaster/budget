@@ -33,6 +33,7 @@ import {
 } from "../serializers";
 import {
   ensureDefaultWallets,
+  ensureSyncedConnectionAndContacts,
   ensureUserProfile,
   fetchUserWallets,
   parseCategoryLimits,
@@ -71,12 +72,67 @@ export function createMeRoutes(pool: QueryablePool): Hono<AuthEnv> {
         [profile.uid],
       );
 
-      const contactsRes = await client.query<ContactRow>(
+      let contactsRes = await client.query<ContactRow>(
         `SELECT * FROM public.contacts
          WHERE owner_uid = $1
          ORDER BY is_pinned DESC, created_at DESC, id ASC`,
         [profile.uid],
       );
+
+      // Auto-heal reciprocal contacts for any connection missing on this user's side.
+      const existingConnIds = new Set<string>();
+      for (const contact of contactsRes.rows) {
+        if (contact.connection_id) {
+          existingConnIds.add(contact.connection_id);
+        }
+      }
+      const connectionsRes = await client.query<{
+        id: string;
+        user_a_uid: string;
+        user_b_uid: string;
+      }>(
+        `SELECT id, user_a_uid, user_b_uid FROM public.connections
+         WHERE user_a_uid = $1 OR user_b_uid = $1`,
+        [profile.uid],
+      );
+      let healedAny = false;
+      for (const conn of connectionsRes.rows) {
+        if (!existingConnIds.has(conn.id)) {
+          const peerUid =
+            conn.user_a_uid === profile.uid ? conn.user_b_uid : conn.user_a_uid;
+          await ensureSyncedConnectionAndContacts(client, profile.uid, peerUid);
+          healedAny = true;
+        }
+      }
+      if (healedAny) {
+        contactsRes = await client.query<ContactRow>(
+          `SELECT * FROM public.contacts
+           WHERE owner_uid = $1
+           ORDER BY is_pinned DESC, created_at DESC, id ASC`,
+          [profile.uid],
+        );
+      }
+
+      // Overlay live displayName/shortCode/payment numbers for synced contacts.
+      const linkedUids = Array.from(
+        new Set(
+          contactsRes.rows
+            .map((r) => r.linked_uid)
+            .filter((u): u is string => typeof u === "string" && u.length > 0),
+        ),
+      );
+      const liveProfileByUid = new Map<string, UserProfileRow>();
+      if (linkedUids.length > 0) {
+        const peerProfilesRes = await client.query<UserProfileRow>(
+          `SELECT uid, display_name, short_code, phone_normalized, bkash_number, nagad_number
+           FROM public.user_profiles
+           WHERE uid = ANY($1)`,
+          [linkedUids],
+        );
+        for (const peer of peerProfilesRes.rows) {
+          liveProfileByUid.set(peer.uid, peer);
+        }
+      }
 
       const contactIdByConnection = new Map<string, string>();
       for (const contact of contactsRes.rows) {
@@ -84,6 +140,20 @@ export function createMeRoutes(pool: QueryablePool): Hono<AuthEnv> {
           contactIdByConnection.set(contact.connection_id, contact.id);
         }
       }
+
+      const hydratedContacts = contactsRes.rows.map((contact) => {
+        if (!contact.linked_uid) return contact;
+        const live = liveProfileByUid.get(contact.linked_uid);
+        if (!live) return contact;
+        return {
+          ...contact,
+          display_name: live.display_name,
+          short_code: live.short_code,
+          phone_normalized: live.phone_normalized,
+          bkash_number: live.bkash_number,
+          nagad_number: live.nagad_number,
+        };
+      });
 
       const sharedLoansRes = await client.query<SharedLoanRow>(
         `SELECT * FROM public.shared_loans
@@ -110,7 +180,7 @@ export function createMeRoutes(pool: QueryablePool): Hono<AuthEnv> {
         user: serializeUser(profile),
         wallets: wallets.map(serializeWallet),
         transactions: txRes.rows.map(serializeTransaction),
-        contacts: contactsRes.rows.map(serializeContact),
+        contacts: hydratedContacts.map(serializeContact),
         sharedLoans: sharedLoansRes.rows.map((row) =>
           serializeSharedLoan(row, profile.uid, contactIdByConnection),
         ),

@@ -410,7 +410,7 @@ class _RoommateQuickChip extends StatelessWidget {
                     ),
                   ),
                   Text(
-                    'Lent ${Money.format(selectedPaisa)}',
+                    'Tap · +${Money.format(selectedPaisa)}',
                     style: AppTheme.textStyle(
                       fontSize: 11,
                       fontWeight: FontWeight.w600,

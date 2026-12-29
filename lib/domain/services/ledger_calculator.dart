@@ -81,6 +81,34 @@ class BudgetStatusSummary {
     return remainingBudgetPaisa ~/ safeDays;
   }
 
+  /// Total inclusive calendar days in the active budget cycle (`>= 1`).
+  int get totalDaysInCycle {
+    final startDay = DateTime(
+      plan.startDate.year,
+      plan.startDate.month,
+      plan.startDate.day,
+    );
+    final endDay = DateTime(
+      plan.endDate.year,
+      plan.endDate.month,
+      plan.endDate.day,
+    );
+    final diff = endDay.difference(startDay).inDays + 1;
+    return diff < 1 ? 1 : diff;
+  }
+
+  /// 1-indexed current day within the active budget cycle (`1..totalDaysInCycle`).
+  int get currentDayOfCycle {
+    final current = totalDaysInCycle - remainingDaysInCycle + 1;
+    return current.clamp(1, totalDaysInCycle);
+  }
+
+  /// Even baseline daily allowance across the entire cycle (`cap ~/ totalDays`).
+  int get baseDailyBudgetPaisa {
+    if (plan.totalLimitPaisa <= 0) return 0;
+    return plan.totalLimitPaisa ~/ totalDaysInCycle;
+  }
+
   double get progressRatio {
     if (plan.totalLimitPaisa <= 0) return 0;
     return (spentThisCyclePaisa / plan.totalLimitPaisa).clamp(0.0, 1.5);
@@ -130,6 +158,7 @@ class LedgerCalculator {
     var totalPabo = 0;
     var totalDebo = 0;
     final summaries = <ContactNetSummary>[];
+    final matchedEntryIds = <String>{};
 
     for (final contact in contacts) {
       var net = 0;
@@ -138,7 +167,9 @@ class LedgerCalculator {
       DateTime? lastActivity;
 
       for (final entry in activeEntries) {
+        if (matchedEntryIds.contains(entry.id)) continue;
         if (!entryBelongsToContact(entry, contact)) continue;
+        matchedEntryIds.add(entry.id);
         net += entry.signedDeltaForViewer(viewerUid);
         count++;
         if (entry.needsWalletResolutionFor(viewerUid)) {
@@ -160,6 +191,58 @@ class LedgerCalculator {
           contact: contact,
           netBalancePaisa: net,
           activeEntryCount: count,
+          pendingResolutionCount: pendingCount,
+          lastActivityAt: lastActivity,
+        ),
+      );
+    }
+
+    // Safety net: include any active loan whose contact row hasn't synced locally yet
+    // so Pabo/Debo and Effective Net always account for 100% of active loans.
+    final unmatchedGroups = <String, List<LoanEntry>>{};
+    for (final entry in activeEntries) {
+      if (matchedEntryIds.contains(entry.id)) continue;
+      final groupKey = entry.connectionId ?? entry.contactId;
+      if (groupKey.isEmpty) continue;
+      (unmatchedGroups[groupKey] ??= <LoanEntry>[]).add(entry);
+    }
+    for (final group in unmatchedGroups.entries) {
+      final groupEntries = group.value;
+      var net = 0;
+      var pendingCount = 0;
+      DateTime? lastActivity;
+      final sample = groupEntries.first;
+      for (final entry in groupEntries) {
+        net += entry.signedDeltaForViewer(viewerUid);
+        if (entry.needsWalletResolutionFor(viewerUid)) {
+          pendingCount++;
+        }
+        if (lastActivity == null || entry.occurredAt.isAfter(lastActivity)) {
+          lastActivity = entry.occurredAt;
+        }
+      }
+      if (net > 0) {
+        totalPabo += net;
+      } else if (net < 0) {
+        totalDebo += net.abs();
+      }
+      final otherUid = sample.isSharedSynced
+          ? (sample.lenderId == viewerUid ? sample.borrowerId : sample.lenderId)
+          : null;
+      final fallbackId =
+          sample.contactId.isNotEmpty ? sample.contactId : group.key;
+      summaries.add(
+        ContactNetSummary(
+          contact: ContactPerson(
+            id: fallbackId,
+            displayName:
+                sample.isSharedSynced ? 'Synced Roommate' : 'Hostel Contact',
+            linkedUid: otherUid,
+            connectionId: sample.connectionId,
+            createdAt: sample.createdAt,
+          ),
+          netBalancePaisa: net,
+          activeEntryCount: groupEntries.length,
           pendingResolutionCount: pendingCount,
           lastActivityAt: lastActivity,
         ),

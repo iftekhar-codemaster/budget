@@ -10,25 +10,25 @@ class AppBuildInfo {
 
   static const String version = String.fromEnvironment(
     'APP_VERSION',
-    defaultValue: '1.4.0',
+    defaultValue: '1.5.0',
   );
 
   static const int buildNumber = int.fromEnvironment(
     'APP_BUILD_NUMBER',
-    defaultValue: 6,
+    defaultValue: 7,
   );
 
-  static const String githubRepo = 'iftekhar-codemaster/budget';
+  static const String githubRepo = 'itxiftekhar/budget';
   static const String githubRepoUrl =
-      'https://github.com/iftekhar-codemaster/budget';
+      'https://github.com/itxiftekhar/budget';
   static const String releasesUrl =
-      'https://github.com/iftekhar-codemaster/budget/releases';
+      'https://github.com/itxiftekhar/budget/releases';
   static const String latestReleaseApiUrl =
-      'https://api.github.com/repos/iftekhar-codemaster/budget/releases/latest';
+      'https://api.github.com/repos/itxiftekhar/budget/releases/latest';
   static const String termsUrl =
-      'https://github.com/iftekhar-codemaster/budget/blob/main/TERMS_AND_CONDITIONS.md';
+      'https://github.com/itxiftekhar/budget/blob/main/TERMS_AND_CONDITIONS.md';
   static const String privacyUrl =
-      'https://github.com/iftekhar-codemaster/budget/blob/main/PRIVACY_POLICY.md';
+      'https://github.com/itxiftekhar/budget/blob/main/PRIVACY_POLICY.md';
 
   static String get displayVersion => 'v$version (Build $buildNumber)';
 }

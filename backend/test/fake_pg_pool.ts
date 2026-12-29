@@ -22,6 +22,7 @@ interface FakeDbState {
   contacts: QueryRow[];
   sharedLoans: QueryRow[];
   localLoans: QueryRow[];
+  oauthHandoffs: QueryRow[];
 }
 
 function cloneState(state: FakeDbState): FakeDbState {
@@ -63,6 +64,7 @@ export class FakePgPool implements QueryablePool {
     contacts: [],
     sharedLoans: [],
     localLoans: [],
+    oauthHandoffs: [],
   };
 
   seedAuthUser(user: NeonAuthUserRecord): void {
@@ -210,6 +212,11 @@ export class FakePgPool implements QueryablePool {
       const found = db.userProfiles.filter(
         (u) => u.uid === params[0] || u.uid === params[1],
       );
+      return { rows: structuredClone(found) as T[], rowCount: found.length };
+    }
+    if (sql.includes("FROM public.user_profiles WHERE uid = ANY($1)")) {
+      const uids = new Set((params[0] as string[]) ?? []);
+      const found = db.userProfiles.filter((u) => uids.has(String(u.uid)));
       return { rows: structuredClone(found) as T[], rowCount: found.length };
     }
     if (sql.includes("FROM public.user_profiles WHERE upper(short_code) = $1")) {
@@ -717,7 +724,75 @@ export class FakePgPool implements QueryablePool {
       return { rows: [structuredClone(row) as T], rowCount: 1 };
     }
 
+    // --- public.oauth_handoffs ---
+    if (sql.startsWith("CREATE TABLE IF NOT EXISTS public.oauth_handoffs")) {
+      return { rows: [], rowCount: 0 };
+    }
+    if (sql.startsWith("DELETE FROM public.oauth_handoffs WHERE expires_at < now()")) {
+      const before = db.oauthHandoffs.length;
+      const nowMs = Date.now();
+      db.oauthHandoffs = db.oauthHandoffs.filter(
+        (h) => asDate(h.expires_at).getTime() >= nowMs,
+      );
+      return { rows: [], rowCount: before - db.oauthHandoffs.length };
+    }
+    if (sql.startsWith("DELETE FROM public.oauth_handoffs WHERE attempt_id = $1")) {
+      const before = db.oauthHandoffs.length;
+      db.oauthHandoffs = db.oauthHandoffs.filter(
+        (h) => h.attempt_id !== params[0],
+      );
+      return { rows: [], rowCount: before - db.oauthHandoffs.length };
+    }
+    if (sql.startsWith("INSERT INTO public.oauth_handoffs")) {
+      const [attempt_id, poll_token_hash, expires_at] = params;
+      if (!db.oauthHandoffs.some((h) => h.attempt_id === attempt_id)) {
+        db.oauthHandoffs.push({
+          attempt_id,
+          poll_token_hash,
+          verifier: null,
+          error_message: null,
+          expires_at: asDate(expires_at),
+          created_at: now,
+        });
+      }
+      return { rows: [], rowCount: 1 };
+    }
+    if (sql.startsWith("UPDATE public.oauth_handoffs SET verifier = $2")) {
+      const [attempt_id, verifier] = params;
+      const found = db.oauthHandoffs.find(
+        (h) => h.attempt_id === attempt_id && asDate(h.expires_at).getTime() > Date.now(),
+      );
+      if (!found) return { rows: [], rowCount: 0 };
+      found.verifier = verifier;
+      found.error_message = null;
+      return { rows: [structuredClone(found) as T], rowCount: 1 };
+    }
+    if (sql.startsWith("UPDATE public.oauth_handoffs SET error_message = $2")) {
+      const [attempt_id, error_message] = params;
+      const found = db.oauthHandoffs.find(
+        (h) => h.attempt_id === attempt_id && asDate(h.expires_at).getTime() > Date.now(),
+      );
+      if (!found) return { rows: [], rowCount: 0 };
+      found.error_message = error_message;
+      return { rows: [structuredClone(found) as T], rowCount: 1 };
+    }
+    if (sql.startsWith("SELECT attempt_id, poll_token_hash, verifier, error_message, expires_at FROM public.oauth_handoffs")) {
+      const found = db.oauthHandoffs.filter((h) => h.attempt_id === params[0]);
+      return { rows: structuredClone(found) as T[], rowCount: found.length };
+    }
+
     // --- public.connections ---
+    if (sql.startsWith("SELECT id, user_a_uid, user_b_uid FROM public.connections")) {
+      const uid = params[0];
+      const found = db.connections
+        .filter((c) => c.user_a_uid === uid || c.user_b_uid === uid)
+        .map((c) => ({
+          id: c.id,
+          user_a_uid: c.user_a_uid,
+          user_b_uid: c.user_b_uid,
+        }));
+      return { rows: structuredClone(found) as unknown as T[], rowCount: found.length };
+    }
     if (sql.startsWith("INSERT INTO public.connections")) {
       const [id, user_a_uid, user_b_uid] = params;
       const existing = db.connections.find((c) => c.id === id);
@@ -798,9 +873,10 @@ export class FakePgPool implements QueryablePool {
       }
 
       const isUpsert = sql.includes("DO UPDATE");
+      const isCallerMetadataUpsert = isUpsert && params.length >= 12;
       let row: QueryRow;
       let explicitRoleOverride: unknown = null;
-      if (isUpsert) {
+      if (isCallerMetadataUpsert) {
         const [
           owner_uid,
           id,
@@ -850,7 +926,7 @@ export class FakePgPool implements QueryablePool {
           phone_normalized: phone_normalized ?? null,
           bkash_number: bkash_number ?? null,
           nagad_number: nagad_number ?? null,
-          is_pinned: false,
+          is_pinned: true,
           linked_uid,
           connection_id,
           short_code: short_code ?? null,
@@ -876,8 +952,12 @@ export class FakePgPool implements QueryablePool {
           bkash_number: row.bkash_number,
           nagad_number: row.nagad_number,
           short_code: row.short_code,
-          is_pinned: Boolean(prev.is_pinned) || Boolean(row.is_pinned),
-          role_tag: explicitRoleOverride ?? prev.role_tag ?? row.role_tag,
+          is_pinned: isCallerMetadataUpsert
+            ? Boolean(prev.is_pinned) || Boolean(row.is_pinned)
+            : Boolean(prev.is_pinned),
+          role_tag: isCallerMetadataUpsert
+            ? explicitRoleOverride ?? prev.role_tag ?? row.role_tag
+            : prev.role_tag ?? row.role_tag,
           updated_at: now,
         };
         db.contacts[existingIdx] = updated;

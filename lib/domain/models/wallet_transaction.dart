@@ -86,9 +86,14 @@ class WalletTransaction {
   }
 
   static DateTime _parseDateTime(Object? raw) {
-    if (raw is Timestamp) return raw.toDate();
-    if (raw is DateTime) return raw;
-    if (raw is String) return DateTime.tryParse(raw) ?? DateTime.now();
+    if (raw is Timestamp) return raw.toDate().toLocal();
+    if (raw is DateTime) return raw.isUtc ? raw.toLocal() : raw;
+    if (raw is String) {
+      final parsed = DateTime.tryParse(raw);
+      return parsed != null
+          ? (parsed.isUtc ? parsed.toLocal() : parsed)
+          : DateTime.now();
+    }
     if (raw is int) return DateTime.fromMillisecondsSinceEpoch(raw);
     return DateTime.now();
   }

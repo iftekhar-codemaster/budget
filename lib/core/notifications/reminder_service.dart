@@ -143,7 +143,7 @@ class ReminderService {
   Future<void> _performInitialize() async {
     try {
       const settings = InitializationSettings(
-        android: AndroidInitializationSettings('@drawable/ic_stat_wallet'),
+        android: AndroidInitializationSettings('ic_stat_wallet'),
         iOS: DarwinInitializationSettings(),
         macOS: DarwinInitializationSettings(),
         linux: LinuxInitializationSettings(
@@ -151,12 +151,6 @@ class ReminderService {
         ),
       );
       await _plugin.initialize(settings: settings);
-
-      if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
-        final androidImpl = _plugin.resolvePlatformSpecificImplementation<
-            AndroidFlutterLocalNotificationsPlugin>();
-        await androidImpl?.requestNotificationsPermission();
-      }
       _pluginInitialized = true;
     } on MissingPluginException {
       // Headless tests or environments without native plugin registration.
@@ -164,6 +158,86 @@ class ReminderService {
       // Unsupported target platform implementation.
     } catch (_) {
       // Never block UI or settings flow if notification init fails.
+    }
+  }
+
+  /// Checks and requests OS notification permissions cleanly on Android 13+/iOS/macOS.
+  Future<bool> requestPermissions() async {
+    await ensureInitialized();
+    try {
+      if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
+        final androidImpl = _plugin.resolvePlatformSpecificImplementation<
+            AndroidFlutterLocalNotificationsPlugin>();
+        if (androidImpl == null) return false;
+        final alreadyEnabled = await androidImpl.areNotificationsEnabled();
+        if (alreadyEnabled == true) return true;
+        await androidImpl.requestNotificationsPermission();
+        return (await androidImpl.areNotificationsEnabled()) ?? false;
+      }
+      if (!kIsWeb && defaultTargetPlatform == TargetPlatform.iOS) {
+        final iosImpl = _plugin.resolvePlatformSpecificImplementation<
+            IOSFlutterLocalNotificationsPlugin>();
+        return (await iosImpl?.requestPermissions(
+              alert: true,
+              badge: true,
+              sound: true,
+            )) ??
+            false;
+      }
+      if (!kIsWeb && defaultTargetPlatform == TargetPlatform.macOS) {
+        final macImpl = _plugin.resolvePlatformSpecificImplementation<
+            MacOSFlutterLocalNotificationsPlugin>();
+        return (await macImpl?.requestPermissions(
+              alert: true,
+              badge: true,
+              sound: true,
+            )) ??
+            false;
+      }
+      return true;
+    } on MissingPluginException {
+      return true;
+    } on UnimplementedError {
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  static const NotificationDetails _defaultDetails = NotificationDetails(
+    android: AndroidNotificationDetails(
+      androidChannelId,
+      androidChannelName,
+      channelDescription: androidChannelDescription,
+      icon: 'ic_stat_wallet',
+      importance: Importance.defaultImportance,
+      priority: Priority.defaultPriority,
+    ),
+    iOS: DarwinNotificationDetails(),
+    macOS: DarwinNotificationDetails(),
+    linux: LinuxNotificationDetails(),
+  );
+
+  /// Fires an immediate test notification after verifying OS permission.
+  Future<bool> sendTestNotification() async {
+    final granted = await requestPermissions();
+    if (!granted) return false;
+    try {
+      await _plugin.show(
+        id: 1002,
+        title: 'HisabMate Reminder Active!',
+        body:
+            'Nightly check-ins will remind you to log ৳40/৳50 hostel loans.',
+        notificationDetails: _defaultDetails,
+        payload: 'test_ping',
+      );
+      return true;
+    } on MissingPluginException {
+      return true;
+    } on UnimplementedError {
+      return true;
+    } catch (_) {
+      return false;
     }
   }
 
@@ -177,24 +251,10 @@ class ReminderService {
     _lastSyncedHour = hour;
     _lastSyncedMinute = minute;
 
-    await ensureInitialized();
+    await requestPermissions();
     if (_syncGeneration != myGeneration) return;
 
     final scheduledDate = computeNextScheduleDate(hour: hour, minute: minute);
-
-    const details = NotificationDetails(
-      android: AndroidNotificationDetails(
-        androidChannelId,
-        androidChannelName,
-        channelDescription: androidChannelDescription,
-        icon: '@drawable/ic_stat_wallet',
-        importance: Importance.defaultImportance,
-        priority: Priority.defaultPriority,
-      ),
-      iOS: DarwinNotificationDetails(),
-      macOS: DarwinNotificationDetails(),
-      linux: LinuxNotificationDetails(),
-    );
 
     try {
       await _plugin.cancel(id: nightlyReminderId);
@@ -203,7 +263,7 @@ class ReminderService {
       await _plugin.zonedSchedule(
         id: nightlyReminderId,
         scheduledDate: scheduledDate,
-        notificationDetails: details,
+        notificationDetails: _defaultDetails,
         androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
         title: reminderTitle,
         body: reminderBody,

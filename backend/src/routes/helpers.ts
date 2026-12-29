@@ -287,7 +287,7 @@ export async function ensureSyncedConnectionAndContacts(
   const callerContactId = `c_${targetUid}`;
   const targetContactId = `c_${callerUid}`;
   const desiredRole = options?.roleTag ?? "Hostel Mate";
-  const desiredPinned = options?.isPinned ?? false;
+  const desiredPinned = options?.isPinned ?? true;
 
   // Caller's contact row pointing to targetUid
   let callerContact: ContactRow;
@@ -329,7 +329,7 @@ export async function ensureSyncedConnectionAndContacts(
       `INSERT INTO public.contacts (
          owner_uid, id, display_name, phone_normalized, bkash_number, nagad_number,
          is_pinned, linked_uid, connection_id, short_code, role_tag
-       ) VALUES ($1, $2, $3, $4, $5, $6, false, $7, $8, $9, 'Hostel Mate')
+       ) VALUES ($1, $2, $3, $4, $5, $6, true, $7, $8, $9, 'Hostel Mate')
        ON CONFLICT (owner_uid, connection_id) WHERE connection_id IS NOT NULL
        DO NOTHING
        RETURNING *`,
@@ -356,14 +356,20 @@ export async function ensureSyncedConnectionAndContacts(
     }
   }
 
-  // Reciprocal contact row for targetUid pointing back to callerUid
+  // Reciprocal contact row for targetUid pointing back to callerUid (pinned by default on first add)
   await client.query(
     `INSERT INTO public.contacts (
        owner_uid, id, display_name, phone_normalized, bkash_number, nagad_number,
        is_pinned, linked_uid, connection_id, short_code, role_tag
-     ) VALUES ($1, $2, $3, $4, $5, $6, false, $7, $8, $9, 'Hostel Mate')
+     ) VALUES ($1, $2, $3, $4, $5, $6, true, $7, $8, $9, 'Hostel Mate')
      ON CONFLICT (owner_uid, connection_id) WHERE connection_id IS NOT NULL
-     DO NOTHING`,
+     DO UPDATE SET
+       display_name = EXCLUDED.display_name,
+       phone_normalized = EXCLUDED.phone_normalized,
+       bkash_number = EXCLUDED.bkash_number,
+       nagad_number = EXCLUDED.nagad_number,
+       short_code = EXCLUDED.short_code,
+       updated_at = now()`,
     [
       targetUid,
       targetContactId,

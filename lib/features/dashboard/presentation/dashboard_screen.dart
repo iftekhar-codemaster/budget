@@ -70,7 +70,7 @@ class DashboardScreen extends ConsumerWidget {
       loanEntries: loanEntries,
       brightness: brightness,
     );
-    final topSummaries = debtSummary.contactSummaries.take(5).toList();
+    final topSummaries = debtSummary.contactSummaries.take(3).toList();
     final pendingEntries = debtSummary.pendingResolutionEntries;
 
     return Scaffold(
@@ -670,7 +670,7 @@ class DashboardScreen extends ConsumerWidget {
       return b.createdAt.compareTo(a.createdAt);
     });
 
-    return items.take(8).toList();
+    return items.take(5).toList();
   }
 }
 
@@ -734,7 +734,7 @@ class _QuickActionBar extends StatelessWidget {
   Widget build(BuildContext context) {
     return Container(
       key: const ValueKey<String>('dashboard_action_bar'),
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 12),
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
       decoration: BoxDecoration(
         color: cardSurface,
         borderRadius: BorderRadius.circular(24),
@@ -805,20 +805,20 @@ class _QuickCircleAction extends StatelessWidget {
       borderRadius: BorderRadius.circular(18),
       onTap: onTap,
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 4),
+        padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 2),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
             Container(
-              width: 44,
-              height: 44,
+              width: 42,
+              height: 42,
               decoration: BoxDecoration(
                 color: pillBg,
-                borderRadius: BorderRadius.circular(16),
+                borderRadius: BorderRadius.circular(15),
               ),
               child: Icon(
                 icon,
-                size: 20,
+                size: 19,
                 color: iconColor,
               ),
             ),

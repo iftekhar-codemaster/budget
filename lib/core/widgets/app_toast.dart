@@ -51,7 +51,7 @@ class AppToast {
           16,
           0,
           16,
-          clearFloatingNav ? 92 : 16,
+          clearFloatingNav ? 16 : 12,
         ),
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(20),

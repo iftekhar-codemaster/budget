@@ -402,7 +402,7 @@ void main() {
         await scrollUntilFound(tester, find.text('2-Tap Instant Lend'));
         await tester.tap(find.text('৳100').first);
         await tester.pumpAndSettle();
-        await tester.tap(find.text('Lent ৳100').first);
+        await tester.tap(find.text('Tap · +৳100').first);
         await tester.pumpAndSettle();
 
         expect(readCycleSpentPaisa(container), spentAfterExpenses);

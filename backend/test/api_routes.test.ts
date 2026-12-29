@@ -812,4 +812,91 @@ describe("HisabMate Hono API — All 18 Endpoints & Invariants", () => {
     const afterDel = await req("GET", "/v1/bootstrap", "token-a");
     assert.equal(afterDel.status, 401);
   });
+
+  it("handles /auth/google/start -> /callback -> /poll with hashed token & one-time deletion", async () => {
+    const { createHash } = await import("node:crypto");
+    const { app } = makeTestHarness();
+    const attemptId = "hm_oauth_0123456789abcdef01234567";
+    const pollToken = "a".repeat(64);
+    const pollTokenHash = createHash("sha256").update(pollToken).digest("hex");
+
+    const startRes = await app.request("/auth/google/start", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ attemptId, pollTokenHash }),
+    });
+    assert.equal(startRes.status, 201);
+
+    // Pending before callback
+    const pendingRes = await app.request(
+      `/auth/google/poll?attempt=${attemptId}`,
+      { headers: { "X-Poll-Token": pollToken } },
+    );
+    assert.equal(pendingRes.status, 200);
+    assert.deepEqual(await pendingRes.json(), { status: "pending" });
+
+    // Wrong poll token is rejected with 403
+    const badTokenRes = await app.request(
+      `/auth/google/poll?attempt=${attemptId}`,
+      { headers: { "X-Poll-Token": "b".repeat(64) } },
+    );
+    assert.equal(badTokenRes.status, 403);
+
+    // Callback stores verifier and returns deep link HTML without leaking verifier in deep link
+    const cbRes = await app.request(
+      `/auth/google/callback?attempt=${attemptId}&neon_auth_session_verifier=ver_secret_123`,
+    );
+    assert.equal(cbRes.status, 200);
+    const html = await cbRes.text();
+    assert.match(html, /hisabmate:\/\/auth\/callback\?status=ok/);
+    assert.doesNotMatch(html, /hisabmate:\/\/auth\/callback\?.*ver_secret_123/);
+
+    // First poll returns verifier and consumes row
+    const completeRes = await app.request(
+      `/auth/google/poll?attempt=${attemptId}`,
+      { headers: { "X-Poll-Token": pollToken } },
+    );
+    assert.equal(completeRes.status, 200);
+    assert.deepEqual(await completeRes.json(), {
+      status: "complete",
+      verifier: "ver_secret_123",
+    });
+
+    // Second poll fails with 404 (one-time consumption)
+    const replayRes = await app.request(
+      `/auth/google/poll?attempt=${attemptId}`,
+      { headers: { "X-Poll-Token": pollToken } },
+    );
+    assert.equal(replayRes.status, 404);
+  });
+
+  it("auto-adds and pins both roommates on /v1/contacts/link and refreshes live profile fields on bootstrap", async () => {
+    const { req } = makeTestHarness();
+    await req("GET", "/v1/bootstrap", "token-a");
+    await req("GET", "/v1/bootstrap", "token-b");
+
+    // User A links User B (without specifying isPinned -> defaults to true)
+    const linkRes = await req("POST", "/v1/contacts/link", "token-a", {
+      targetUid: UID_B,
+    });
+    assert.equal(linkRes.status, 200);
+    assert.equal((linkRes.json.contact as Record<string, unknown>).isPinned, true);
+
+    // User A updates display name & bKash number
+    const patchRes = await req("PATCH", "/v1/me/profile", "token-a", {
+      displayName: "Alice Updated",
+      bkashNumber: "01711223344",
+    });
+    assert.equal(patchRes.status, 200);
+
+    // User B fetches bootstrap -> sees User A automatically pinned with LIVE profile metadata
+    const bootB = await req("GET", "/v1/bootstrap", "token-b");
+    assert.equal(bootB.status, 200);
+    const contactsB = bootB.json.contacts as Array<Record<string, unknown>>;
+    const aliceInB = contactsB.find((c) => c.linkedUid === UID_A);
+    assert.ok(aliceInB, "User A should automatically appear in User B's contacts");
+    assert.equal(aliceInB.isPinned, true);
+    assert.equal(aliceInB.displayName, "Alice Updated");
+    assert.equal(aliceInB.bkashNumber, "01711223344");
+  });
 });

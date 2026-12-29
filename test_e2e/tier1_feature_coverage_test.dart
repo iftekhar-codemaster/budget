@@ -684,8 +684,8 @@ void main() {
         await tester.tap(find.text('৳40').first);
         await tester.pumpAndSettle();
 
-        // Tap pinned roommate Rakib chip ("Lent ৳40").
-        await tester.tap(find.text('Lent ৳40').first);
+        // Tap pinned roommate Rakib chip ("Tap · +৳40").
+        await tester.tap(find.text('Tap · +৳40').first);
         await tester.pumpAndSettle();
 
         expect(find.text('Lent ৳40 to Rakib'), findsOneWidget);

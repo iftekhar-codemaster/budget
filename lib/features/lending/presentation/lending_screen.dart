@@ -256,87 +256,169 @@ class _LendingScreenState extends ConsumerState<LendingScreen> {
     final nameCtrl = TextEditingController();
     final codeOrPhoneCtrl = TextEditingController();
     final messenger = ScaffoldMessenger.maybeOf(context);
+    String? inlineError;
+    var isSaving = false;
 
     showDialog<void>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
-        title: const Text('Add Hostel Friend or Offline Contact'),
-        content: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              TextField(
-                controller: codeOrPhoneCtrl,
-                decoration: const InputDecoration(
-                  labelText: 'Hostel Code (e.g. HM305A) or Phone',
-                  helperText: 'Matches app user automatically if found!',
-                ),
-              ),
-              const SizedBox(height: 12),
-              TextField(
-                controller: nameCtrl,
-                decoration: const InputDecoration(
-                  labelText: 'Name (for offline contact like Tong Mama)',
-                ),
-              ),
-            ],
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialogState) => AlertDialog(
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(24),
           ),
+          title: const Text('Add Hostel Friend or Contact'),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                OutlinedButton.icon(
+                  onPressed: isSaving
+                      ? null
+                      : () {
+                          Navigator.of(ctx).pop();
+                          context.push('/profile/scan-qr');
+                        },
+                  icon: const Icon(Icons.qr_code_scanner_rounded, size: 18),
+                  label: const Text('Scan Roommate QR'),
+                ),
+                const SizedBox(height: 12),
+                Text(
+                  'Linking by QR or Hostel Code adds both roommates automatically.',
+                  style: Theme.of(ctx).textTheme.bodySmall?.copyWith(
+                        color: Theme.of(ctx).colorScheme.onSurfaceVariant,
+                      ),
+                ),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: codeOrPhoneCtrl,
+                  onChanged: (_) {
+                    if (inlineError != null) {
+                      setDialogState(() => inlineError = null);
+                    }
+                  },
+                  decoration: const InputDecoration(
+                    labelText: 'Hostel Code (e.g. HM305A) or Phone',
+                    helperText: 'Matches app user automatically if found!',
+                  ),
+                ),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: nameCtrl,
+                  onChanged: (_) {
+                    if (inlineError != null) {
+                      setDialogState(() => inlineError = null);
+                    }
+                  },
+                  decoration: const InputDecoration(
+                    labelText: 'Name (for offline contact like Tong Mama)',
+                  ),
+                ),
+                if (inlineError != null) ...[
+                  const SizedBox(height: 10),
+                  Text(
+                    inlineError!,
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                      color: AppColors.deboFor(Theme.of(ctx).brightness),
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: isSaving ? null : () => Navigator.of(ctx).pop(),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              onPressed: isSaving
+                  ? null
+                  : () async {
+                      final query = codeOrPhoneCtrl.text.trim();
+                      final fallbackName = nameCtrl.text.trim();
+                      if (query.isEmpty && fallbackName.isEmpty) {
+                        setDialogState(() {
+                          inlineError =
+                              'Enter a Hostel Code/phone or an offline contact name.';
+                        });
+                        return;
+                      }
+
+                      setDialogState(() {
+                        isSaving = true;
+                        inlineError = null;
+                      });
+
+                      try {
+                        final contactRepo = ref.read(contactRepositoryProvider);
+                        final currentUser = switch (ref.read(currentUserProvider)) {
+                          AsyncData(:final value) when value != null => value,
+                          _ => ref.read(authRepositoryProvider).currentUserSync,
+                        };
+
+                        if (query.isNotEmpty && currentUser != null) {
+                          final found = await contactRepo
+                              .lookupAppUserByCodeOrPhone(query);
+                          if (found != null) {
+                            if (found.uid == currentUser.uid) {
+                              setDialogState(() {
+                                isSaving = false;
+                                inlineError = 'You cannot add yourself.';
+                              });
+                              return;
+                            }
+                            await contactRepo.linkAppUserContact(
+                              currentUser: currentUser,
+                              targetUser: found,
+                            );
+                            if (ctx.mounted) Navigator.of(ctx).pop();
+                            if (messenger != null) {
+                              AppToast.showWithMessenger(
+                                messenger,
+                                message: 'Linked ${found.displayName} (Synced)',
+                                clearFloatingNav: true,
+                              );
+                            }
+                            return;
+                          }
+                        }
+
+                        if (fallbackName.isNotEmpty) {
+                          await contactRepo.addOfflineContact(
+                            uid: ref.read(activeUidProvider),
+                            displayName: fallbackName,
+                            phone: query.isEmpty ? null : query,
+                          );
+                          if (ctx.mounted) Navigator.of(ctx).pop();
+                          if (messenger != null) {
+                            AppToast.showWithMessenger(
+                              messenger,
+                              message: 'Added $fallbackName (Local)',
+                              clearFloatingNav: true,
+                            );
+                          }
+                          return;
+                        }
+
+                        setDialogState(() {
+                          isSaving = false;
+                          inlineError =
+                              'No user found for that code — check the code or enter a name below to add as an offline contact.';
+                        });
+                      } catch (e) {
+                        setDialogState(() {
+                          isSaving = false;
+                          inlineError = 'Could not add contact: $e';
+                        });
+                      }
+                    },
+              child: Text(isSaving ? 'Saving...' : 'Save Contact'),
+            ),
+          ],
         ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            onPressed: () async {
-              final query = codeOrPhoneCtrl.text.trim();
-              final contactRepo = ref.read(contactRepositoryProvider);
-              final currentUser = ref
-                  .read(authRepositoryProvider)
-                  .currentUserSync;
-
-              if (query.isNotEmpty && currentUser != null) {
-                final found = await contactRepo.lookupAppUserByCodeOrPhone(
-                  query,
-                );
-                if (found != null && found.uid != currentUser.uid) {
-                  await contactRepo.linkAppUserContact(
-                    currentUser: currentUser,
-                    targetUser: found,
-                  );
-                  if (ctx.mounted) Navigator.of(ctx).pop();
-                  if (messenger != null) {
-                    AppToast.showWithMessenger(
-                      messenger,
-                      message: 'Linked ${found.displayName} (Synced)',
-                      clearFloatingNav: true,
-                    );
-                  }
-                  return;
-                }
-              }
-
-              final fallbackName = nameCtrl.text.trim();
-              if (fallbackName.isNotEmpty) {
-                await contactRepo.addOfflineContact(
-                  uid: ref.read(activeUidProvider),
-                  displayName: fallbackName,
-                  phone: query.isEmpty ? null : query,
-                );
-                if (messenger != null) {
-                  AppToast.showWithMessenger(
-                    messenger,
-                    message: 'Added $fallbackName (Local)',
-                    clearFloatingNav: true,
-                  );
-                }
-              }
-              if (ctx.mounted) Navigator.of(ctx).pop();
-            },
-            child: const Text('Save Contact'),
-          ),
-        ],
       ),
     );
   }

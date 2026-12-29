@@ -45,9 +45,22 @@ class ProfileSettingsScreen extends ConsumerWidget {
     AppUser user,
     bool enabled,
   ) async {
+    final reminder = ref.read(reminderServiceProvider);
     final updated = user.copyWith(nightlyReminderEnabled: enabled);
     await ref.read(authRepositoryProvider).updateProfile(updated);
-    await ref.read(reminderServiceProvider).syncWithUser(updated);
+    if (enabled) {
+      final granted = await reminder.requestPermissions();
+      if (!granted && context.mounted) {
+        AppToast.show(
+          context,
+          message:
+              'Notification permission is turned off in Android Settings.',
+          isError: true,
+          clearFloatingNav: true,
+        );
+      }
+    }
+    await reminder.syncWithUser(updated, force: enabled);
   }
 
   Future<void> _pickReminderTime(
@@ -79,6 +92,22 @@ class ProfileSettingsScreen extends ConsumerWidget {
         clearFloatingNav: true,
       );
     }
+  }
+
+  Future<void> _sendTestNotification(
+    BuildContext context,
+    WidgetRef ref,
+  ) async {
+    final sent = await ref.read(reminderServiceProvider).sendTestNotification();
+    if (!context.mounted) return;
+    AppToast.show(
+      context,
+      message: sent
+          ? 'Test notification sent!'
+          : 'Enable notifications in Android Settings first',
+      isError: !sent,
+      clearFloatingNav: true,
+    );
   }
 
   Future<void> _selectDefaultWallet(
@@ -346,6 +375,8 @@ class ProfileSettingsScreen extends ConsumerWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
+                  const _SettingsSectionLabel('HOSTEL ID & QR'),
+                  const SizedBox(height: 6),
                   // 1. Hostel ID & QR Connect Card
                   Card(
                     child: Padding(
@@ -505,8 +536,10 @@ class ProfileSettingsScreen extends ConsumerWidget {
                       ),
                     ),
                   ),
-                  const SizedBox(height: 14),
+                  const SizedBox(height: 16),
 
+                  const _SettingsSectionLabel('PREFERENCES & REMINDER'),
+                  const SizedBox(height: 6),
                   // 3. Preferences: Default Wallet, Budget & Cycle, Setup Wizard
                   Card(
                     child: Column(
@@ -631,11 +664,27 @@ class ProfileSettingsScreen extends ConsumerWidget {
                           ),
                           onTap: () => _pickReminderTime(context, ref, user),
                         ),
+                        const Divider(height: 1),
+                        ListTile(
+                          key: const ValueKey<String>('send_test_notification_tile'),
+                          leading: Icon(
+                            Icons.notifications_active_outlined,
+                            color: accentColor,
+                          ),
+                          title: const Text('Send Test Notification'),
+                          subtitle: const Text(
+                            'Verify Android notification permission right now',
+                          ),
+                          trailing: const Icon(Icons.send_rounded, size: 18),
+                          onTap: () => _sendTestNotification(context, ref),
+                        ),
                       ],
                     ),
                   ),
-                  const SizedBox(height: 14),
+                  const SizedBox(height: 16),
 
+                  const _SettingsSectionLabel('ACCOUNT & PAYMENT NUMBERS'),
+                  const SizedBox(height: 6),
                   // 5. Profile & Receipt Payment Numbers
                   Card(
                     child: Padding(
@@ -708,8 +757,10 @@ class ProfileSettingsScreen extends ConsumerWidget {
                       ),
                     ),
                   ),
-                  const SizedBox(height: 14),
+                  const SizedBox(height: 16),
 
+                  const _SettingsSectionLabel('CLOUD SYNC & LEGAL'),
+                  const SizedBox(height: 6),
                   // 6. Neon Cloud Sync & Account Actions
                   Card(
                     child: Padding(
@@ -1053,6 +1104,29 @@ class _EditProfileSheetState extends ConsumerState<_EditProfileSheet> {
               ),
             ),
           ),
+        ),
+      ),
+    );
+  }
+}
+
+class _SettingsSectionLabel extends StatelessWidget {
+  const _SettingsSectionLabel(this.label);
+
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Padding(
+      padding: const EdgeInsets.only(left: 6),
+      child: Text(
+        label,
+        style: AppTheme.textStyle(
+          fontSize: 11,
+          fontWeight: FontWeight.w800,
+          letterSpacing: 0.9,
+          color: theme.colorScheme.onSurfaceVariant,
         ),
       ),
     );

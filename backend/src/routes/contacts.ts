@@ -123,7 +123,7 @@ export function createContactRoutes(pool: QueryablePool): Hono<AuthEnv> {
     }
     const isPinned =
       body.isPinned === undefined
-        ? false
+        ? true
         : assertBoolean(body.isPinned, "isPinned");
     const roleTag = assertOptionalString(body.roleTag, "roleTag", 40);
 
