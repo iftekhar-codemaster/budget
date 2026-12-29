@@ -87,9 +87,19 @@ class _CounterpartyResolutionCardState
       }
     } catch (e) {
       if (messenger != null) {
+        final msg = switch (e) {
+          ArgumentError(:final message)
+              when message is String &&
+                  message.trim().isNotEmpty &&
+                  !message.toLowerCase().contains('http') &&
+                  !message.toLowerCase().contains('neon') &&
+                  !message.toLowerCase().contains('postgres') =>
+            message.trim(),
+          _ => 'Could not update resolution. Please try again.',
+        };
         AppToast.showWithMessenger(
           messenger,
-          message: 'Could not update resolution: $e',
+          message: msg,
           isError: true,
           clearFloatingNav: widget.clearFloatingNav,
         );

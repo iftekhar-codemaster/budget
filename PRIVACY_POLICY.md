@@ -2,7 +2,7 @@
 
 **Effective Date:** December 28, 2026  
 **Application ID:** `com.iftekhar.hisabmate`  
-**Repository:** https://github.com/iftekhar-codemaster/budget
+**Repository:** https://github.com/itxiftekhar/budget
 
 HisabMate collects only the minimum data required to sync your hostel ledger across devices and link you 1-on-1 with roommates.
 
@@ -10,7 +10,7 @@ HisabMate collects only the minimum data required to sync your hostel ledger acr
 - **Account & Authentication:** Email address, display name, and authentication session managed by **Neon Auth**. Passwords are never stored in plain text or readable by the app backend.
 - **Hostel Profile & Directory:** Display name, generated 6-character Hostel Connect Code, and optional BD phone / bKash / Nagad receipt numbers. Only directory fields (name, short code, optional phone/receipt numbers, photo URL) are searchable by other signed-in users for 1-on-1 linking.
 - **Financial Ledger Data:** Wallets, opening balances, personal transactions, monthly budget caps, offline local contacts (e.g., "Tong Mama"), and 1-on-1 micro-loans (`Pabo` / `Debo`).
-- **On-Device Preferences:** Theme mode (`Light` / `Dark` / `System`), nightly reminder schedule, cached ledger snapshot, and pending offline mutations stored in local device storage (`SharedPreferences`).
+- **On-Device Preferences:** Theme mode (`Light` / `Dark` / `System`), nightly reminder schedule, cached ledger snapshot, and pending offline changes stored in local device storage (`SharedPreferences`).
 
 ## 2. How We Use Your Data
 - To authenticate your session and sync your wallets, budgets, and 1-on-1 Khata.
@@ -25,10 +25,10 @@ HisabMate collects only the minimum data required to sync your hostel ledger acr
 
 ## 4. Data Export & Permanent Deletion
 - **Export:** You can export a JSON snapshot of your ledger anytime from **Profile → Export Ledger Backup (JSON)**.
-- **Deletion:** You can permanently erase your account and cascade-delete your cloud profile, wallets, transactions, budgets, contacts, and loan records anytime from **Profile → Delete Account & Cloud Data**. Uninstalling the app removes all on-device cached data.
+- **Deletion:** You can permanently erase your account and all synced ledger data (profile, wallets, transactions, budgets, contacts, and loan records) anytime from **Profile → Delete Account & Cloud Data**. Uninstalling the app removes all on-device cached data.
 
 ## 5. Security
-All communication between HisabMate, Neon Auth, and the HisabMate API uses HTTPS/TLS. API routes verify short-lived EdDSA JSON Web Tokens (JWTs) and enforce participant-level authorization on every request.
+All communication between HisabMate, Neon Auth, and the HisabMate API uses HTTPS/TLS. API routes verify encrypted, short-lived session tokens and enforce participant-level authorization on every request.
 
 ## 6. Contact
-For privacy inquiries or data requests, open an issue at https://github.com/iftekhar-codemaster/budget/issues.
+For privacy inquiries or data requests, open an issue at https://github.com/itxiftekhar/budget/issues.

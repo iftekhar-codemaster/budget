@@ -9,8 +9,10 @@ import '../../domain/models/wallet.dart';
 import '../constants/default_categories.dart';
 import '../constants/quick_presets.dart';
 import '../theme/app_colors.dart';
+import '../theme/app_motion.dart';
 import '../theme/app_theme.dart';
 import '../utils/money.dart';
+import 'animated_primitives.dart';
 import 'app_toast.dart';
 
 enum QuickLogMode { loan, expense, repayment }
@@ -43,6 +45,7 @@ class QuickLogSheet extends ConsumerStatefulWidget {
       isScrollControlled: true,
       useSafeArea: true,
       showDragHandle: true,
+      sheetAnimationStyle: AppMotion.sheetStyle(context),
       builder: (ctx) => QuickLogSheet(
         initialMode: initialMode,
         initialContactId: initialContactId,
@@ -200,14 +203,19 @@ class _QuickLogSheetState extends ConsumerState<QuickLogSheet> {
                     ),
                     const SizedBox(width: 8),
                     Expanded(
-                      child: Text(
-                        modeCaption,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: AppTheme.textStyle(
-                          fontSize: 13,
-                          fontWeight: FontWeight.w700,
-                          color: modeColor,
+                      child: SmoothSizeSwitcher(
+                        alignment: Alignment.centerLeft,
+                        duration: AppMotion.snappy,
+                        child: Text(
+                          modeCaption,
+                          key: ValueKey<String>(modeCaption),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: AppTheme.textStyle(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w700,
+                            color: modeColor,
+                          ),
                         ),
                       ),
                     ),
@@ -269,7 +277,9 @@ class _QuickLogSheetState extends ConsumerState<QuickLogSheet> {
                       : (s) => setState(() => _mode = s.first),
                 ),
                 const SizedBox(height: 12),
-                Container(
+                AnimatedContainer(
+                  duration: AppMotion.durationFor(context, AppMotion.snappy),
+                  curve: AppMotion.decelerate,
                   padding: const EdgeInsets.all(14),
                   decoration: BoxDecoration(
                     color: modeColor.withAlpha(
@@ -313,30 +323,35 @@ class _QuickLogSheetState extends ConsumerState<QuickLogSheet> {
                           for (var i = 0; i < _bumpTakaOptions.length; i++) ...[
                             if (i > 0) const SizedBox(width: 6),
                             Expanded(
-                              child: OutlinedButton(
-                                style: OutlinedButton.styleFrom(
-                                  visualDensity: VisualDensity.compact,
-                                  padding: const EdgeInsets.symmetric(
-                                    vertical: 8,
+                              child: PressScale(
+                                enabled: !_isSubmitting,
+                                child: OutlinedButton(
+                                  style: OutlinedButton.styleFrom(
+                                    visualDensity: VisualDensity.compact,
+                                    padding: const EdgeInsets.symmetric(
+                                      vertical: 8,
+                                    ),
+                                    backgroundColor:
+                                        brightness == Brightness.light
+                                            ? AppColors.lightSurface
+                                            : AppColors.darkCard,
+                                    side: BorderSide(
+                                      color: AppColors.hairlineFor(brightness),
+                                    ),
+                                    shape: const StadiumBorder(),
                                   ),
-                                  backgroundColor: brightness == Brightness.light
-                                      ? AppColors.lightSurface
-                                      : AppColors.darkCard,
-                                  side: BorderSide(
-                                    color: AppColors.hairlineFor(brightness),
-                                  ),
-                                  shape: const StadiumBorder(),
-                                ),
-                                onPressed: _isSubmitting
-                                    ? null
-                                    : () => _bumpAmountBy(_bumpTakaOptions[i]),
-                                child: Text(
-                                  '+${_bumpTakaOptions[i]}',
-                                  style: AppTheme.textStyle(
-                                    fontWeight: FontWeight.w700,
-                                    fontSize: 12.5,
-                                    color: theme.colorScheme.onSurface,
-                                    fontFeatures: AppColors.tabularFigures,
+                                  onPressed: _isSubmitting
+                                      ? null
+                                      : () =>
+                                          _bumpAmountBy(_bumpTakaOptions[i]),
+                                  child: Text(
+                                    '+${_bumpTakaOptions[i]}',
+                                    style: AppTheme.textStyle(
+                                      fontWeight: FontWeight.w700,
+                                      fontSize: 12.5,
+                                      color: theme.colorScheme.onSurface,
+                                      fontFeatures: AppColors.tabularFigures,
+                                    ),
                                   ),
                                 ),
                               ),
@@ -374,98 +389,111 @@ class _QuickLogSheetState extends ConsumerState<QuickLogSheet> {
                   ],
                 ),
                 const SizedBox(height: 10),
-                if (_mode == QuickLogMode.loan) ...[
-                  SegmentedButton<bool>(
-                    showSelectedIcon: false,
-                    segments: const [
-                      ButtonSegment(
-                        value: true,
-                        label: Text(
-                          'I Lent (Pabo)',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ),
-                      ButtonSegment(
-                        value: false,
-                        label: Text(
-                          'I Borrowed (Debo)',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ),
-                    ],
-                    selected: {_iLentMoney},
-                    onSelectionChanged: _isSubmitting
-                        ? null
-                        : (s) => setState(() => _iLentMoney = s.first),
-                  ),
-                  const SizedBox(height: 10),
-                  _buildContactDropdown(contacts),
-                ] else if (_mode == QuickLogMode.repayment) ...[
-                  SegmentedButton<bool>(
-                    showSelectedIcon: false,
-                    segments: const [
-                      ButtonSegment(
-                        value: true,
-                        label: Text(
-                          'I Paid Back',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ),
-                      ButtonSegment(
-                        value: false,
-                        label: Text(
-                          'Friend Paid Me',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ),
-                    ],
-                    selected: {_iPaidBack},
-                    onSelectionChanged: _isSubmitting
-                        ? null
-                        : (s) => setState(() => _iPaidBack = s.first),
-                  ),
-                  const SizedBox(height: 10),
-                  _buildContactDropdown(contacts),
-                ] else ...[
-                  DropdownButtonFormField<String>(
-                    isExpanded: true,
-                    initialValue: _selectedCategoryId,
-                    decoration: const InputDecoration(
-                      labelText: 'Category',
-                      isDense: true,
-                    ),
-                    items: [
-                      for (final cat in DefaultCategories.all)
-                        DropdownMenuItem(
-                          value: cat.id,
-                          child: Row(
-                            children: [
-                              Icon(cat.icon, size: 17, color: cat.color),
-                              const SizedBox(width: 8),
-                              Expanded(
-                                child: Text(
-                                  cat.label,
+                SmoothSizeSwitcher(
+                  child: KeyedSubtree(
+                    key: ValueKey<QuickLogMode>(_mode),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        if (_mode == QuickLogMode.loan) ...[
+                          SegmentedButton<bool>(
+                            showSelectedIcon: false,
+                            segments: const [
+                              ButtonSegment(
+                                value: true,
+                                label: Text(
+                                  'I Lent (Pabo)',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ),
+                              ButtonSegment(
+                                value: false,
+                                label: Text(
+                                  'I Borrowed (Debo)',
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
                                 ),
                               ),
                             ],
+                            selected: {_iLentMoney},
+                            onSelectionChanged: _isSubmitting
+                                ? null
+                                : (s) =>
+                                    setState(() => _iLentMoney = s.first),
                           ),
-                        ),
-                    ],
-                    onChanged: _isSubmitting
-                        ? null
-                        : (v) {
-                            if (v != null) {
-                              setState(() => _selectedCategoryId = v);
-                            }
-                          },
+                          const SizedBox(height: 10),
+                          _buildContactDropdown(contacts),
+                        ] else if (_mode == QuickLogMode.repayment) ...[
+                          SegmentedButton<bool>(
+                            showSelectedIcon: false,
+                            segments: const [
+                              ButtonSegment(
+                                value: true,
+                                label: Text(
+                                  'I Paid Back',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ),
+                              ButtonSegment(
+                                value: false,
+                                label: Text(
+                                  'Friend Paid Me',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ),
+                            ],
+                            selected: {_iPaidBack},
+                            onSelectionChanged: _isSubmitting
+                                ? null
+                                : (s) => setState(() => _iPaidBack = s.first),
+                          ),
+                          const SizedBox(height: 10),
+                          _buildContactDropdown(contacts),
+                        ] else ...[
+                          DropdownButtonFormField<String>(
+                            isExpanded: true,
+                            initialValue: _selectedCategoryId,
+                            decoration: const InputDecoration(
+                              labelText: 'Category',
+                              isDense: true,
+                            ),
+                            items: [
+                              for (final cat in DefaultCategories.all)
+                                DropdownMenuItem(
+                                  value: cat.id,
+                                  child: Row(
+                                    children: [
+                                      Icon(cat.icon,
+                                          size: 17, color: cat.color),
+                                      const SizedBox(width: 8),
+                                      Expanded(
+                                        child: Text(
+                                          cat.label,
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                            ],
+                            onChanged: _isSubmitting
+                                ? null
+                                : (v) {
+                                    if (v != null) {
+                                      setState(() => _selectedCategoryId = v);
+                                    }
+                                  },
+                          ),
+                        ],
+                      ],
+                    ),
                   ),
-                ],
+                ),
                 const SizedBox(height: 10),
                 DropdownButtonFormField<String>(
                   isExpanded: true,
@@ -535,42 +563,72 @@ class _QuickLogSheetState extends ConsumerState<QuickLogSheet> {
                   ),
                 ),
                 const SizedBox(height: 14),
-                FilledButton.icon(
-                  style: FilledButton.styleFrom(
-                    backgroundColor: brightness == Brightness.light
-                        ? AppColors.obsidian
-                        : AppColors.indigoStart,
-                    foregroundColor: Colors.white,
-                    shape: const StadiumBorder(),
-                  ),
-                  onPressed:
-                      (validAmountPaisa == null ||
-                          hasContactRequiredError ||
-                          _isSubmitting)
-                      ? null
-                      : () => _submit(context),
-                  icon: _isSubmitting
-                      ? const SizedBox(
-                          width: 18,
-                          height: 18,
-                          child: CircularProgressIndicator(
-                            strokeWidth: 2,
-                            color: Colors.white,
-                          ),
-                        )
-                      : const Icon(Icons.check_circle_outline_rounded),
-                  label: Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 12),
-                    child: Text(
-                      hasContactRequiredError
-                          ? 'Add a friend in Khata first'
-                          : (validAmountPaisa == null
-                              ? 'Enter valid amount'
-                              : 'Save ${Money.format(validAmountPaisa)}'),
-                      style: AppTheme.textStyle(
-                        fontWeight: FontWeight.w700,
-                        color: Colors.white,
-                        fontFeatures: AppColors.tabularFigures,
+                PressScale(
+                  scale: 0.98,
+                  enabled: validAmountPaisa != null &&
+                      !hasContactRequiredError &&
+                      !_isSubmitting,
+                  child: FilledButton.icon(
+                    style: FilledButton.styleFrom(
+                      backgroundColor: brightness == Brightness.light
+                          ? AppColors.obsidian
+                          : AppColors.indigoStart,
+                      foregroundColor: Colors.white,
+                      shape: const StadiumBorder(),
+                    ),
+                    onPressed:
+                        (validAmountPaisa == null ||
+                            hasContactRequiredError ||
+                            _isSubmitting)
+                        ? null
+                        : () => _submit(context),
+                    icon: _isSubmitting
+                        ? const SizedBox(
+                            width: 18,
+                            height: 18,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2,
+                              color: Colors.white,
+                            ),
+                          )
+                        : const Icon(Icons.check_circle_outline_rounded),
+                    label: Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 12),
+                      child: AnimatedSwitcher(
+                        duration:
+                            AppMotion.durationFor(context, AppMotion.snappy),
+                        switchInCurve: AppMotion.decelerate,
+                        switchOutCurve: AppMotion.exit,
+                        child: hasContactRequiredError
+                            ? Text(
+                                'Add a friend in Khata first',
+                                key: const ValueKey<String>('cta_no_contact'),
+                                style: AppTheme.textStyle(
+                                  fontWeight: FontWeight.w700,
+                                  color: Colors.white,
+                                  fontFeatures: AppColors.tabularFigures,
+                                ),
+                              )
+                            : (validAmountPaisa == null
+                                ? Text(
+                                    'Enter valid amount',
+                                    key: const ValueKey<String>('cta_invalid'),
+                                    style: AppTheme.textStyle(
+                                      fontWeight: FontWeight.w700,
+                                      color: Colors.white,
+                                      fontFeatures: AppColors.tabularFigures,
+                                    ),
+                                  )
+                                : AnimatedPaisaText(
+                                    key: const ValueKey<String>('cta_save'),
+                                    paisa: validAmountPaisa,
+                                    prefix: 'Save ',
+                                    style: AppTheme.textStyle(
+                                      fontWeight: FontWeight.w700,
+                                      color: Colors.white,
+                                      fontFeatures: AppColors.tabularFigures,
+                                    ),
+                                  )),
                       ),
                     ),
                   ),
@@ -723,9 +781,13 @@ class _QuickLogSheetState extends ConsumerState<QuickLogSheet> {
       }
     } catch (e) {
       if (messenger != null) {
+        final msg = _friendlyErrorMessage(
+          e,
+          fallback: 'Could not save entry. Please try again.',
+        );
         AppToast.showWithMessenger(
           messenger,
-          message: 'Could not save entry: $e',
+          message: msg,
           isError: true,
         );
       }
@@ -735,4 +797,16 @@ class _QuickLogSheetState extends ConsumerState<QuickLogSheet> {
       }
     }
   }
+}
+
+String _friendlyErrorMessage(Object error, {required String fallback}) {
+  return switch (error) {
+    ArgumentError(:final message)
+        when message is String &&
+            message.trim().isNotEmpty &&
+            !message.toLowerCase().contains('http') &&
+            !message.toLowerCase().contains('neon') =>
+      message.trim(),
+    _ => fallback,
+  };
 }

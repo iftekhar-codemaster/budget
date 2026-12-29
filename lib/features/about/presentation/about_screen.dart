@@ -7,6 +7,7 @@ import '../../../core/constants/legal_documents.dart';
 import '../../../core/services/app_update_service.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/utils/external_url_launcher.dart';
+import '../../../core/widgets/animated_primitives.dart';
 import '../../../core/widgets/hisab_mate_logo.dart';
 
 /// In-app About HisabMate screen hosting brand identity, live version/build
@@ -38,7 +39,9 @@ class _AboutScreenState extends ConsumerState<AboutScreen> {
     } catch (e) {
       if (!mounted) return;
       setState(() {
-        _updateError = e.toString().replaceFirst('Exception: ', '');
+        _updateError = e is AppUpdateException
+            ? e.message
+            : 'Could not check for updates. Please try again.';
       });
     } finally {
       if (mounted) {
@@ -173,7 +176,7 @@ class _AboutScreenState extends ConsumerState<AboutScreen> {
                         ),
                         const SizedBox(height: 6),
                         Text(
-                          'Releases are signed with HisabMate’s permanent release key so updates install directly without losing local state.',
+                          'Install new releases directly over your current app without losing your data.',
                           style: theme.textTheme.bodySmall?.copyWith(
                             color: theme.colorScheme.onSurfaceVariant,
                           ),
@@ -193,116 +196,155 @@ class _AboutScreenState extends ConsumerState<AboutScreen> {
                               : const Icon(Icons.refresh_rounded),
                           label: Text(
                             _checking
-                                ? 'Checking GitHub Releases...'
+                                ? 'Checking for updates...'
                                 : 'Check for Updates',
                           ),
                         ),
-                        if (_updateError != null) ...[
-                          const SizedBox(height: 10),
-                          Container(
-                            padding: const EdgeInsets.all(12),
-                            decoration: BoxDecoration(
-                              color: deboColor.withAlpha(24),
-                              borderRadius: BorderRadius.circular(14),
-                              border: Border.all(
-                                color: deboColor.withAlpha(90),
-                              ),
-                            ),
-                            child: Text(
-                              _updateError!,
-                              style: TextStyle(
-                                color: deboColor,
-                                fontSize: 12.5,
-                                fontWeight: FontWeight.w600,
-                              ),
-                            ),
-                          ),
-                        ],
-                        if (_updateResult != null &&
-                            !_updateResult!.isUpdateAvailable) ...[
-                          const SizedBox(height: 10),
-                          Container(
-                            padding: const EdgeInsets.all(12),
-                            decoration: BoxDecoration(
-                              color: paboColor.withAlpha(24),
-                              borderRadius: BorderRadius.circular(14),
-                              border: Border.all(
-                                color: paboColor.withAlpha(90),
-                              ),
-                            ),
-                            child: Row(
-                              children: [
-                                Icon(
-                                  Icons.check_circle_rounded,
-                                  color: paboColor,
-                                  size: 18,
-                                ),
-                                const SizedBox(width: 8),
-                                Expanded(
-                                  child: Text(
-                                    'You are on the latest version (${_updateResult!.currentVersion}).',
-                                    style: TextStyle(
-                                      color: paboColor,
-                                      fontWeight: FontWeight.w700,
-                                      fontSize: 12.5,
+                        SmoothSizeSwitcher(
+                          child: _updateError != null
+                              ? Padding(
+                                  key: ValueKey<String>(
+                                    'update_err_${_updateError!}',
+                                  ),
+                                  padding: const EdgeInsets.only(top: 10),
+                                  child: Container(
+                                    width: double.infinity,
+                                    padding: const EdgeInsets.all(12),
+                                    decoration: BoxDecoration(
+                                      color: deboColor.withAlpha(24),
+                                      borderRadius: BorderRadius.circular(14),
+                                      border: Border.all(
+                                        color: deboColor.withAlpha(90),
+                                      ),
+                                    ),
+                                    child: Text(
+                                      _updateError!,
+                                      style: TextStyle(
+                                        color: deboColor,
+                                        fontSize: 12.5,
+                                        fontWeight: FontWeight.w600,
+                                      ),
                                     ),
                                   ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ],
-                        if (_updateResult != null &&
-                            _updateResult!.isUpdateAvailable) ...[
-                          const SizedBox(height: 12),
-                          Container(
-                            padding: const EdgeInsets.all(14),
-                            decoration: BoxDecoration(
-                              color: AppColors.apricotSoft
-                                  .withAlpha(isDark ? 36 : 255),
-                              borderRadius: BorderRadius.circular(16),
-                              border: Border.all(
-                                color: AppColors.apricot.withAlpha(180),
-                              ),
-                            ),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.stretch,
-                              children: [
-                                Text(
-                                  'Update Available: v${_updateResult!.latestVersion}${_formatBytes(_updateResult!.apkSizeBytes)}',
-                                  style: TextStyle(
-                                    fontWeight: FontWeight.w800,
-                                    fontSize: 14,
-                                    color: isDark
-                                        ? AppColors.apricot
-                                        : AppColors.apricotInk,
-                                  ),
-                                ),
-                                if (_updateResult!.releaseNotes.isNotEmpty) ...[
-                                  const SizedBox(height: 6),
-                                  Text(
-                                    _updateResult!.releaseNotes,
-                                    maxLines: 5,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: theme.textTheme.bodySmall,
-                                  ),
-                                ],
-                                const SizedBox(height: 10),
-                                FilledButton.icon(
-                                  onPressed: () =>
-                                      ExternalUrlLauncher.openOrCopy(
-                                    context,
-                                    _updateResult!.apkDownloadUrl ??
-                                        _updateResult!.releasePageUrl,
-                                    label: 'v${_updateResult!.latestVersion} APK',
-                                  ),
-                                  icon: const Icon(Icons.download_rounded),
-                                  label: const Text('Download Update APK'),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ],
+                                )
+                              : (_updateResult != null &&
+                                      !_updateResult!.isUpdateAvailable)
+                                  ? Padding(
+                                      key: ValueKey<String>(
+                                        'update_latest_${_updateResult!.currentVersion}',
+                                      ),
+                                      padding: const EdgeInsets.only(top: 10),
+                                      child: Container(
+                                        padding: const EdgeInsets.all(12),
+                                        decoration: BoxDecoration(
+                                          color: paboColor.withAlpha(24),
+                                          borderRadius:
+                                              BorderRadius.circular(14),
+                                          border: Border.all(
+                                            color: paboColor.withAlpha(90),
+                                          ),
+                                        ),
+                                        child: Row(
+                                          children: [
+                                            Icon(
+                                              Icons.check_circle_rounded,
+                                              color: paboColor,
+                                              size: 18,
+                                            ),
+                                            const SizedBox(width: 8),
+                                            Expanded(
+                                              child: Text(
+                                                'You are on the latest version (${_updateResult!.currentVersion}).',
+                                                style: TextStyle(
+                                                  color: paboColor,
+                                                  fontWeight: FontWeight.w700,
+                                                  fontSize: 12.5,
+                                                ),
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                    )
+                                  : (_updateResult != null &&
+                                          _updateResult!.isUpdateAvailable)
+                                      ? Padding(
+                                          key: ValueKey<String>(
+                                            'update_avail_${_updateResult!.latestVersion}',
+                                          ),
+                                          padding:
+                                              const EdgeInsets.only(top: 12),
+                                          child: Container(
+                                            padding: const EdgeInsets.all(14),
+                                            decoration: BoxDecoration(
+                                              color: AppColors.apricotSoft
+                                                  .withAlpha(
+                                                isDark ? 36 : 255,
+                                              ),
+                                              borderRadius:
+                                                  BorderRadius.circular(16),
+                                              border: Border.all(
+                                                color: AppColors.apricot
+                                                    .withAlpha(180),
+                                              ),
+                                            ),
+                                            child: Column(
+                                              crossAxisAlignment:
+                                                  CrossAxisAlignment.stretch,
+                                              children: [
+                                                Text(
+                                                  'Update Available: v${_updateResult!.latestVersion}${_formatBytes(_updateResult!.apkSizeBytes)}',
+                                                  style: TextStyle(
+                                                    fontWeight: FontWeight.w800,
+                                                    fontSize: 14,
+                                                    color: isDark
+                                                        ? AppColors.apricot
+                                                        : AppColors.apricotInk,
+                                                  ),
+                                                ),
+                                                if (_updateResult!
+                                                    .releaseNotes
+                                                    .isNotEmpty) ...[
+                                                  const SizedBox(height: 6),
+                                                  Text(
+                                                    _updateResult!.releaseNotes,
+                                                    maxLines: 5,
+                                                    overflow:
+                                                        TextOverflow.ellipsis,
+                                                    style: theme
+                                                        .textTheme.bodySmall,
+                                                  ),
+                                                ],
+                                                const SizedBox(height: 10),
+                                                FilledButton.icon(
+                                                  onPressed: () =>
+                                                      ExternalUrlLauncher
+                                                          .openOrCopy(
+                                                    context,
+                                                    _updateResult!
+                                                            .apkDownloadUrl ??
+                                                        _updateResult!
+                                                            .releasePageUrl,
+                                                    label:
+                                                        'v${_updateResult!.latestVersion} APK',
+                                                  ),
+                                                  icon: const Icon(
+                                                    Icons.download_rounded,
+                                                  ),
+                                                  label: const Text(
+                                                    'Download Update APK',
+                                                  ),
+                                                ),
+                                              ],
+                                            ),
+                                          ),
+                                        )
+                                      : const SizedBox.shrink(
+                                          key: ValueKey<String>(
+                                            'update_result_empty',
+                                          ),
+                                        ),
+                        ),
                       ],
                     ),
                   ),

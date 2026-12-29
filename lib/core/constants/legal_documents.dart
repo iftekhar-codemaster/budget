@@ -107,17 +107,26 @@ class LegalDocuments {
       LegalSection(
         heading: '4. Export & Permanent Deletion',
         body:
-            'Use Profile → Export Ledger Backup (JSON) to save your own copy anytime. Use Profile → Delete Account & Cloud Data to permanently remove your Neon Auth account and cascade-delete all 8 cloud ledger tables.',
+            'Use Profile → Export Ledger Backup (JSON) to save your own copy anytime. Use Profile → Delete Account & Cloud Data to permanently remove your Neon Auth account and delete all synced ledger data.',
       ),
       LegalSection(
         heading: '5. Transport & Auth Security',
         body:
-            'All network traffic uses HTTPS/TLS. Every API request requires a short-lived EdDSA JWT verified server-side with owner and participant authorization checks.',
+            'All network traffic uses HTTPS/TLS. Every API request requires encrypted, short-lived session tokens verified server-side with owner and participant authorization checks.',
       ),
     ],
   );
 
   static const List<ChangelogEntry> changelog = <ChangelogEntry>[
+    ChangelogEntry(
+      version: 'v1.7.0',
+      date: '2026-12-29',
+      highlights: <String>[
+        'Purposeful, Reduce Motion–aware animation system across navigation, cards, sheets, gauges, charts, and onboarding.',
+        'Redesigned Profile & Settings hub with identity hero, inline QR pass, and grouped Material 3 settings sections with WCAG AA contrast.',
+        'Production-ready consumer UX: removed internal/debug controls and sanitized error messages throughout the app.',
+      ],
+    ),
     ChangelogEntry(
       version: 'v1.6.0',
       date: '2026-12-29',
@@ -125,17 +134,17 @@ class LegalDocuments {
         'Redesigned first-time welcome flow with a 3-step swipeable tour (Next → Next → Sign Up) and custom HisabMate illustrations.',
         'Returning users now land directly on a clean "Hi, Welcome Back" Login screen with Remember Me email persistence and a 3-Step Tour replay link.',
         'Streamlined Sign Up screen with an expandable optional BD Phone & bKash drawer and multi-color Google Sign-In pill button.',
-        'Clearer Google OAuth guidance when an email already has an Email & Password account (account_not_linked).',
+        'Clearer Google Sign-In guidance when an email already has an Email & Password account.',
       ],
     ),
     ChangelogEntry(
       version: 'v1.5.0',
       date: 'Dec 2026',
       highlights: <String>[
-        'Enabled Google Sign-In on Neon mobile via secure browser OAuth handoff.',
+        'Enabled Google Sign-In on mobile via secure browser sign-in.',
         'Icon-only floating bottom navigation bar with auto-sync on resume & tab switches.',
         'Automatic two-way pinned roommate linking when adding via QR or Hostel Code.',
-        'Fixed Android notification small-icon format, runtime permission prompts, and added 1-tap Test Notification.',
+        'Improved Android notification icon, permission prompts, and nightly reminder reliability.',
         'Interactive Effective Net & Safe Today formula breakdown sheet, live cycle day countdown, local timezone normalization, and decluttered UX.',
       ],
     ),
@@ -147,15 +156,15 @@ class LegalDocuments {
         'New HisabMate Wallet Logo, Android Adaptive/Themed Icons, notification icon, and native + Flutter splash screen.',
         'Clean com.iftekhar.hisabmate app ID and unified brand copy across Android and Web.',
         'In-app About & Updates screen with GitHub Release APK checker, Terms & Conditions, and Privacy Policy.',
-        'Self-service Account & Cloud Data Deletion (DELETE /v1/me) and 1-tap JSON ledger backup export.',
+        'Self-service Account & Cloud Data Deletion and 1-tap JSON ledger backup export.',
       ],
     ),
     ChangelogEntry(
       version: 'v1.3.0',
       date: 'Dec 2026',
       highlights: <String>[
-        'Live Neon Postgres 18 & Neon Auth backend with offline-first cache and mutation queue.',
-        '4-step First-Time Setup Wizard (/setup) with atomic save.',
+        'Live cloud sync and account sign-in with offline-first local storage.',
+        '4-step First-Time Setup flow with atomic save.',
         '5th Profile tab in bottom navigation unifying all settings, theme persistence, and sync status.',
       ],
     ),

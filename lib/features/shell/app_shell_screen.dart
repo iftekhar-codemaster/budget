@@ -5,7 +5,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../core/theme/app_colors.dart';
+import '../../core/theme/app_motion.dart';
 import '../../core/theme/app_theme.dart';
+import '../../core/widgets/animated_primitives.dart';
 import '../../data/providers/repository_providers.dart';
 
 class AppShellScreen extends ConsumerStatefulWidget {
@@ -107,6 +109,8 @@ class _AppShellScreenState extends ConsumerState<AppShellScreen>
                 isUltraCompact ? 12.0 : (isCompact ? 16.0 : 22.0);
             final innerHorizontalPadding =
                 isUltraCompact ? 8.0 : (isCompact ? 10.0 : 12.0);
+            final pillWidth = isUltraCompact ? 48.0 : 50.0;
+            const pillHeight = 48.0;
 
             return Padding(
               padding: EdgeInsets.fromLTRB(
@@ -123,7 +127,7 @@ class _AppShellScreenState extends ConsumerState<AppShellScreen>
                     height: 62,
                     padding: EdgeInsets.symmetric(
                       horizontal: innerHorizontalPadding,
-                      vertical: 8,
+                      vertical: 6,
                     ),
                     decoration: BoxDecoration(
                       color: AppColors.obsidian,
@@ -134,26 +138,69 @@ class _AppShellScreenState extends ConsumerState<AppShellScreen>
                       ),
                       boxShadow: AppColors.floatingPillShadow,
                     ),
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        for (var i = 0; i < _items.length; i++)
-                          _FloatingNavPillItem(
-                            item: _items[i],
-                            isSelected: currentIndex == i,
-                            isUltraCompact: isUltraCompact,
-                            badgeCount: i == 1 ? pendingCount : 0,
-                            onTap: () {
-                              if (i != currentIndex) {
-                                _maybeTriggerLiveSync();
-                              }
-                              widget.navigationShell.goBranch(
-                                i,
-                                initialLocation: i == currentIndex,
-                              );
-                            },
-                          ),
-                      ],
+                    child: LayoutBuilder(
+                      builder: (context, trackConstraints) {
+                        final itemCount = _items.length;
+                        final rawGap = itemCount > 1
+                            ? (trackConstraints.maxWidth -
+                                    itemCount * pillWidth) /
+                                (itemCount - 1)
+                            : 0.0;
+                        final slotGap = rawGap > 0 ? rawGap : 0.0;
+                        final safeIndex = currentIndex.clamp(0, itemCount - 1);
+                        final indicatorLeft =
+                            safeIndex * (pillWidth + slotGap);
+
+                        return Stack(
+                          clipBehavior: Clip.none,
+                          alignment: Alignment.centerLeft,
+                          children: [
+                            AnimatedPositioned(
+                              duration: AppMotion.durationFor(
+                                context,
+                                AppMotion.navPill,
+                              ),
+                              curve: AppMotion.decelerate,
+                              left: indicatorLeft,
+                              top: 0,
+                              width: pillWidth,
+                              height: pillHeight,
+                              child: const IgnorePointer(
+                                child: DecoratedBox(
+                                  decoration: BoxDecoration(
+                                    color: AppColors.lightSurface,
+                                    borderRadius: BorderRadius.all(
+                                      Radius.circular(999),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                            Row(
+                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                              children: [
+                                for (var i = 0; i < itemCount; i++)
+                                  _FloatingNavPillItem(
+                                    item: _items[i],
+                                    isSelected: currentIndex == i,
+                                    width: pillWidth,
+                                    height: pillHeight,
+                                    badgeCount: i == 1 ? pendingCount : 0,
+                                    onTap: () {
+                                      if (i != currentIndex) {
+                                        _maybeTriggerLiveSync();
+                                      }
+                                      widget.navigationShell.goBranch(
+                                        i,
+                                        initialLocation: i == currentIndex,
+                                      );
+                                    },
+                                  ),
+                              ],
+                            ),
+                          ],
+                        );
+                      },
                     ),
                   ),
                 ),
@@ -184,46 +231,86 @@ class _FloatingNavPillItem extends StatelessWidget {
   const _FloatingNavPillItem({
     required this.item,
     required this.isSelected,
-    required this.isUltraCompact,
+    required this.width,
+    required this.height,
     required this.badgeCount,
     required this.onTap,
   });
 
   final _NavDestinationItem item;
   final bool isSelected;
-  final bool isUltraCompact;
+  final double width;
+  final double height;
   final int badgeCount;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
-    final iconColor = isSelected
+    final targetColor = isSelected
         ? AppColors.obsidian
         : Colors.white.withAlpha(190);
+    final spatial = AppMotion.spatialEnabled(context);
 
-    Widget iconWidget = Icon(
-      isSelected ? item.selectedIcon : item.icon,
-      size: 22,
-      color: iconColor,
+    final iconWidget = AnimatedScale(
+      scale: spatial && isSelected ? 1.06 : 1.0,
+      duration: AppMotion.durationFor(context, AppMotion.snappy),
+      curve: AppMotion.decelerate,
+      child: TweenAnimationBuilder<Color?>(
+        tween: ColorTween(begin: targetColor, end: targetColor),
+        duration: AppMotion.durationFor(context, AppMotion.snappy),
+        curve: AppMotion.decelerate,
+        builder: (context, animatedColor, _) {
+          return Icon(
+            isSelected ? item.selectedIcon : item.icon,
+            size: 22,
+            color: animatedColor ?? targetColor,
+          );
+        },
+      ),
     );
 
-    if (badgeCount > 0) {
-      iconWidget = Badge(
-        isLabelVisible: true,
-        backgroundColor: AppColors.apricot,
-        textColor: AppColors.obsidian,
-        label: Text(
-          '$badgeCount',
-          style: AppTheme.textStyle(
-            fontSize: 10,
-            fontWeight: FontWeight.w800,
-            color: AppColors.obsidian,
-            fontFeatures: AppColors.tabularFigures,
+    final iconWithBadge = Stack(
+      clipBehavior: Clip.none,
+      alignment: Alignment.center,
+      children: [
+        iconWidget,
+        Positioned(
+          top: -6,
+          right: -10,
+          child: AnimatedSwitcher(
+            duration: AppMotion.durationFor(context, AppMotion.snappy),
+            switchInCurve: AppMotion.decelerate,
+            switchOutCurve: AppMotion.exit,
+            transitionBuilder: (child, animation) {
+              if (!spatial) {
+                return FadeTransition(opacity: animation, child: child);
+              }
+              return ScaleTransition(
+                scale: animation,
+                child: FadeTransition(opacity: animation, child: child),
+              );
+            },
+            child: badgeCount > 0
+                ? Badge(
+                    key: ValueKey<int>(badgeCount),
+                    isLabelVisible: true,
+                    backgroundColor: AppColors.apricot,
+                    textColor: AppColors.obsidian,
+                    label: Text(
+                      '$badgeCount',
+                      style: AppTheme.textStyle(
+                        fontSize: 10,
+                        fontWeight: FontWeight.w800,
+                        color: AppColors.obsidian,
+                        fontFeatures: AppColors.tabularFigures,
+                      ),
+                    ),
+                  )
+                : const SizedBox.shrink(key: ValueKey<int>(0)),
           ),
         ),
-        child: iconWidget,
-      );
-    }
+      ],
+    );
 
     return Semantics(
       label: item.label,
@@ -239,17 +326,13 @@ class _FloatingNavPillItem extends StatelessWidget {
             borderRadius: BorderRadius.circular(999),
             splashColor: Colors.white.withAlpha(24),
             highlightColor: Colors.white.withAlpha(16),
-            child: AnimatedContainer(
-              duration: const Duration(milliseconds: 200),
-              curve: Curves.easeOutCubic,
-              width: isUltraCompact ? 44 : 50,
-              height: 44,
-              alignment: Alignment.center,
-              decoration: BoxDecoration(
-                color: isSelected ? AppColors.lightSurface : Colors.transparent,
-                borderRadius: BorderRadius.circular(999),
+            child: PressScale(
+              scale: 0.92,
+              child: SizedBox(
+                width: width,
+                height: height,
+                child: Center(child: iconWithBadge),
               ),
-              child: iconWidget,
             ),
           ),
         ),

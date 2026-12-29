@@ -6,8 +6,10 @@ import 'package:go_router/go_router.dart';
 
 import '../../../../core/constants/quick_presets.dart';
 import '../../../../core/theme/app_colors.dart';
+import '../../../../core/theme/app_motion.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/utils/money.dart';
+import '../../../../core/widgets/animated_primitives.dart';
 import '../../../../core/widgets/app_toast.dart';
 import '../../../../data/providers/repository_providers.dart';
 import '../../../../domain/enums/ledger_enums.dart';
@@ -287,24 +289,33 @@ class _AmountPresetPill extends StatelessWidget {
     final activeBg = isDark ? AppColors.indigoStart : AppColors.obsidian;
     final inactiveBg = AppColors.surfaceContainerFor(brightness);
 
-    return Material(
-      color: isSelected ? activeBg : inactiveBg,
-      borderRadius: BorderRadius.circular(999),
-      child: InkWell(
+    return PressScale(
+      child: Material(
+        color: Colors.transparent,
         borderRadius: BorderRadius.circular(999),
-        onTap: onTap,
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 7),
-          alignment: Alignment.center,
-          child: FittedBox(
-            fit: BoxFit.scaleDown,
-            child: Text(
-              Money.format(amountPaisa),
-              style: AppTheme.textStyle(
-                fontSize: 12.5,
-                fontWeight: isSelected ? FontWeight.w700 : FontWeight.w600,
-                fontFeatures: AppColors.tabularFigures,
-                color: isSelected ? Colors.white : theme.colorScheme.onSurface,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(999),
+          onTap: onTap,
+          child: AnimatedContainer(
+            duration: AppMotion.durationFor(context, AppMotion.snappy),
+            curve: AppMotion.decelerate,
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 7),
+            decoration: BoxDecoration(
+              color: isSelected ? activeBg : inactiveBg,
+              borderRadius: BorderRadius.circular(999),
+            ),
+            alignment: Alignment.center,
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text(
+                Money.format(amountPaisa),
+                style: AppTheme.textStyle(
+                  fontSize: 12.5,
+                  fontWeight: isSelected ? FontWeight.w700 : FontWeight.w600,
+                  fontFeatures: AppColors.tabularFigures,
+                  color:
+                      isSelected ? Colors.white : theme.colorScheme.onSurface,
+                ),
               ),
             ),
           ),
@@ -341,12 +352,14 @@ class _RoommateQuickChip extends StatelessWidget {
     final statusDotColor =
         contact.isSyncedAppUser ? AppColors.paboGreen : AppColors.apricot;
 
-    return Material(
-      color: cardBg,
-      borderRadius: BorderRadius.circular(18),
-      child: InkWell(
+    return PressScale(
+      enabled: enabled,
+      child: Material(
+        color: cardBg,
         borderRadius: BorderRadius.circular(18),
-        onTap: enabled ? onTap : null,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(18),
+          onTap: enabled ? onTap : null,
         child: Container(
           padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
           decoration: BoxDecoration(
@@ -423,6 +436,7 @@ class _RoommateQuickChip extends StatelessWidget {
             ],
           ),
         ),
+      ),
       ),
     );
   }
@@ -506,7 +520,8 @@ class _WalletQuickSelector extends StatelessWidget {
                   ),
               ],
               child: AnimatedContainer(
-                duration: const Duration(milliseconds: 140),
+                duration: AppMotion.durationFor(context, AppMotion.snappy),
+                curve: AppMotion.decelerate,
                 padding: EdgeInsets.symmetric(
                   horizontal: selectedExtraWallet != null ? 8 : 5,
                   vertical: 4,
@@ -570,7 +585,8 @@ class _TogglePill extends StatelessWidget {
       borderRadius: BorderRadius.circular(999),
       onTap: onTap,
       child: AnimatedContainer(
-        duration: const Duration(milliseconds: 140),
+        duration: AppMotion.durationFor(context, AppMotion.snappy),
+        curve: AppMotion.decelerate,
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
         decoration: BoxDecoration(
           color: selected

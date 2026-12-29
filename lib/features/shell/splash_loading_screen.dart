@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_theme.dart';
+import '../../core/widgets/animated_primitives.dart';
 import '../../core/widgets/hisab_mate_logo.dart';
 
 /// Branded in-app splash screen shown while live Neon session restoration and
@@ -23,7 +24,9 @@ class SplashLoadingScreen extends StatelessWidget {
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                const HisabMateLogo(size: 76, borderRadius: 22),
+                const EntranceReveal(
+                  child: HisabMateLogo(size: 76, borderRadius: 22),
+                ),
                 const SizedBox(height: 18),
                 Text(
                   'HisabMate',

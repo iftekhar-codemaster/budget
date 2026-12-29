@@ -3,8 +3,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../core/theme/app_colors.dart';
+import '../../../core/theme/app_motion.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/utils/id_generator.dart';
+import '../../../core/widgets/animated_primitives.dart';
 import '../../../core/widgets/hisab_mate_logo.dart';
 import '../../../data/neon/neon_sync_store.dart';
 import '../../../data/providers/repository_providers.dart';
@@ -37,7 +39,7 @@ const List<_IntroSlideData> _introSlides = <_IntroSlideData>[
   _IntroSlideData(
     title: 'Stay On Pace Every Single Day',
     subtitle:
-        'Set your monthly allowance and cycle day to see your live Safe-to-Spend Today — synced securely on Neon Cloud.',
+        'Set your monthly allowance and cycle day to see your live Safe-to-Spend Today — synced securely across your devices.',
   ),
 ];
 
@@ -61,7 +63,8 @@ class AuthScreen extends ConsumerStatefulWidget {
   ConsumerState<AuthScreen> createState() => _AuthScreenState();
 }
 
-class _AuthScreenState extends ConsumerState<AuthScreen> {
+class _AuthScreenState extends ConsumerState<AuthScreen>
+    with SingleTickerProviderStateMixin {
   final _loginFormKey = GlobalKey<FormState>();
   final _registerFormKey = GlobalKey<FormState>();
   final _displayNameCtrl = TextEditingController();
@@ -70,6 +73,10 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
   final _phoneCtrl = TextEditingController();
   final _bkashCtrl = TextEditingController();
   final _pageCtrl = PageController();
+
+  late final AnimationController _stageAnimController;
+  late final CurvedAnimation _stageOpacity;
+  late final Animation<Offset> _stageSlide;
 
   AuthFlowStage? _manualStage;
   int _introPage = 0;
@@ -83,6 +90,20 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
   @override
   void initState() {
     super.initState();
+    _stageAnimController = AnimationController(
+      vsync: this,
+      duration: AppMotion.rootFade,
+      value: 1.0,
+    );
+    _stageOpacity = CurvedAnimation(
+      parent: _stageAnimController,
+      curve: AppMotion.decelerate,
+    );
+    _stageSlide = Tween<Offset>(
+      begin: const Offset(0, 0.03),
+      end: Offset.zero,
+    ).animate(_stageOpacity);
+
     final remembered = ref.read(authIntroProvider).rememberedEmail.trim();
     if (remembered.isNotEmpty) {
       _emailCtrl.text = remembered;
@@ -91,7 +112,25 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
   }
 
   @override
+  void didUpdateWidget(covariant AuthScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (_manualStage == null && widget.initialStage != oldWidget.initialStage) {
+      _playStageTransition();
+    }
+  }
+
+  void _playStageTransition() {
+    if (!mounted) return;
+    _stageAnimController.duration = AppMotion.spatialEnabled(context)
+        ? AppMotion.rootFade
+        : AppMotion.snappy;
+    _stageAnimController.forward(from: 0.0);
+  }
+
+  @override
   void dispose() {
+    _stageOpacity.dispose();
+    _stageAnimController.dispose();
     _displayNameCtrl.dispose();
     _emailCtrl.dispose();
     _passwordCtrl.dispose();
@@ -107,6 +146,7 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
       _manualStage = next;
       _errorMessage = null;
     });
+    _playStageTransition();
     if (markSeen) {
       ref.read(authIntroProvider.notifier).markIntroSeen();
     }
@@ -119,6 +159,7 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
       _manualStage = AuthFlowStage.intro;
       _errorMessage = null;
     });
+    _playStageTransition();
     if (_pageCtrl.hasClients) {
       _pageCtrl.jumpToPage(0);
     }
@@ -129,15 +170,82 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
       final nextPage = _introPage + 1;
       setState(() => _introPage = nextPage);
       if (_pageCtrl.hasClients) {
-        _pageCtrl.animateToPage(
-          nextPage,
-          duration: const Duration(milliseconds: 260),
-          curve: Curves.easeOutCubic,
-        );
+        final duration = AppMotion.durationFor(context, AppMotion.rootFade);
+        if (duration == Duration.zero) {
+          _pageCtrl.jumpToPage(nextPage);
+        } else {
+          _pageCtrl.animateToPage(
+            nextPage,
+            duration: duration,
+            curve: AppMotion.standard,
+          );
+        }
       }
       return;
     }
     _goToStage(AuthFlowStage.register, markSeen: true);
+  }
+
+  String _friendlyAuthMessage(Object error, {required String fallback}) {
+    final raw = error
+        .toString()
+        .trim()
+        .replaceFirst(
+          RegExp(r'^(NeonAuthException|NeonApiException|Exception):\s*'),
+          '',
+        )
+        .trim();
+    final lower = raw.toLowerCase();
+
+    // Strict allowlist of safe user-facing auth conditions mapped to static copy.
+    // All unknown/internal/DB/network errors fall back cleanly without leaking text.
+    if (lower.contains('invalid email or password') ||
+        lower.contains('invalid password') ||
+        lower.contains('invalid credentials') ||
+        lower.contains('invalid_email_or_password') ||
+        lower.contains('wrong password')) {
+      return 'Incorrect email or password. Please try again.';
+    }
+    if (lower.contains('already exists') ||
+        lower.contains('already registered') ||
+        lower.contains('user_already_exists') ||
+        lower.contains('email already in use')) {
+      return 'An account with this email already exists. Try signing in instead.';
+    }
+    if (lower.contains('user not found') ||
+        lower.contains('account not found') ||
+        lower.contains('user_not_found')) {
+      return 'No account found with this email. Try creating one first.';
+    }
+    if (lower.contains('password is too short') ||
+        lower.contains('password_too_short') ||
+        lower.contains('weak password') ||
+        lower.contains('at least 6 characters') ||
+        lower.contains('at least 8 characters')) {
+      return 'Please choose a stronger password and try again.';
+    }
+    if (lower.contains('invalid email') || lower.contains('invalid_email')) {
+      return 'Please enter a valid email address.';
+    }
+    if (lower.contains('too many requests') ||
+        lower.contains('rate limit') ||
+        lower.contains('too_many_requests')) {
+      return 'Too many attempts. Please wait a moment and try again.';
+    }
+    if (lower.contains('google sign-in session expired') ||
+        lower.contains('session expired')) {
+      return 'Your sign-in session expired. Please try again.';
+    }
+    if (lower.contains('google sign-in timed out')) {
+      return 'Google sign-in timed out. Please try again.';
+    }
+    if (lower.contains('could not open browser for google sign-in')) {
+      return 'Could not open your browser for Google Sign-In.';
+    }
+    if (lower.contains('google sign-in cancelled')) {
+      return 'Google sign-in cancelled.';
+    }
+    return fallback;
   }
 
   void _cancelGoogleSignIn() {
@@ -173,17 +281,22 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
       }
     } catch (e) {
       if (mounted) {
-        final msg = e.toString().replaceFirst('Exception: ', '');
-        final lower = msg.toLowerCase();
-        if (lower.contains('account_not_linked')) {
+        final rawLower = e.toString().toLowerCase();
+        if (rawLower.contains('account_not_linked')) {
           ref.read(authIntroProvider.notifier).markIntroSeen();
           setState(() {
             _manualStage = AuthFlowStage.login;
             _errorMessage =
                 'This email already has an Email & Password account. Sign in with your password below.';
           });
-        } else if (!lower.contains('cancelled')) {
-          setState(() => _errorMessage = 'Google sign-in failed: $msg');
+          _playStageTransition();
+        } else if (!rawLower.contains('cancelled')) {
+          setState(() {
+            _errorMessage = _friendlyAuthMessage(
+              e,
+              fallback: 'Unable to sign in with Google. Please try again.',
+            );
+          });
         }
       }
     } finally {
@@ -231,7 +344,14 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
       }
     } catch (e) {
       if (mounted) {
-        setState(() => _errorMessage = 'Authentication failed: $e');
+        setState(() {
+          _errorMessage = _friendlyAuthMessage(
+            e,
+            fallback: isRegister
+                ? 'Could not create your account. Please try again.'
+                : 'Could not sign in. Please check your details and try again.',
+          );
+        });
       }
     } finally {
       if (mounted) {
@@ -259,9 +379,12 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
       if (mounted) {
         context.go('/dashboard');
       }
-    } catch (e) {
+    } catch (_) {
       if (mounted) {
-        setState(() => _errorMessage = 'Unable to launch Demo Mode: $e');
+        setState(
+          () => _errorMessage =
+              'Unable to open preview mode. Please try again.',
+        );
       }
     } finally {
       if (mounted) {
@@ -306,35 +429,43 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
 
   Widget _buildErrorBanner(Brightness brightness) {
     final msg = _errorMessage;
-    if (msg == null) return const SizedBox.shrink();
     final deboColor = AppColors.deboFor(brightness);
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 14),
-      child: Container(
-        padding: const EdgeInsets.all(12),
-        decoration: BoxDecoration(
-          color: deboColor.withAlpha(24),
-          borderRadius: BorderRadius.circular(16),
-          border: Border.all(color: deboColor.withAlpha(110)),
-        ),
-        child: Row(
-          children: [
-            Icon(Icons.error_outline_rounded, color: deboColor, size: 20),
-            const SizedBox(width: 10),
-            Expanded(
-              child: Text(
-                msg,
-                style: AppTheme.textStyle(
-                  color: deboColor,
-                  fontSize: 12.5,
-                  fontWeight: FontWeight.w600,
-                  height: 1.35,
+    return SmoothSizeSwitcher(
+      child: msg == null
+          ? const SizedBox.shrink(key: ValueKey<String>('auth_no_error'))
+          : Padding(
+              key: ValueKey<String>('auth_error_$msg'),
+              padding: const EdgeInsets.only(bottom: 14),
+              child: Container(
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: deboColor.withAlpha(24),
+                  borderRadius: BorderRadius.circular(16),
+                  border: Border.all(color: deboColor.withAlpha(110)),
+                ),
+                child: Row(
+                  children: [
+                    Icon(
+                      Icons.error_outline_rounded,
+                      color: deboColor,
+                      size: 20,
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Text(
+                        msg,
+                        style: AppTheme.textStyle(
+                          color: deboColor,
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w600,
+                          height: 1.35,
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
               ),
             ),
-          ],
-        ),
-      ),
     );
   }
 
@@ -388,35 +519,45 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
             ],
           ),
         ),
-        if (_isGoogleBusy) ...[
-          const SizedBox(height: 8),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-            decoration: BoxDecoration(
-              color: accentColor.withAlpha(18),
-              borderRadius: BorderRadius.circular(14),
-              border: Border.all(color: accentColor.withAlpha(60)),
-            ),
-            child: Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    'Waiting for Google Sign-In in browser...',
-                    style: AppTheme.textStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w600,
-                      color: accentColor,
+        SmoothSizeSwitcher(
+          child: !_isGoogleBusy
+              ? const SizedBox.shrink(
+                  key: ValueKey<String>('google_busy_hidden'),
+                )
+              : Padding(
+                  key: const ValueKey<String>('google_busy_visible'),
+                  padding: const EdgeInsets.only(top: 8),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 6,
+                    ),
+                    decoration: BoxDecoration(
+                      color: accentColor.withAlpha(18),
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(color: accentColor.withAlpha(60)),
+                    ),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            'Waiting for Google Sign-In in browser...',
+                            style: AppTheme.textStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600,
+                              color: accentColor,
+                            ),
+                          ),
+                        ),
+                        TextButton(
+                          onPressed: _cancelGoogleSignIn,
+                          child: const Text('Cancel'),
+                        ),
+                      ],
                     ),
                   ),
                 ),
-                TextButton(
-                  onPressed: _cancelGoogleSignIn,
-                  child: const Text('Cancel'),
-                ),
-              ],
-            ),
-          ),
-        ],
+        ),
       ],
     );
   }
@@ -572,8 +713,8 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
             for (var i = 0; i < _introSlides.length; i++) ...[
               if (i > 0) const SizedBox(width: 6),
               AnimatedContainer(
-                duration: const Duration(milliseconds: 220),
-                curve: Curves.easeOutCubic,
+                duration: AppMotion.durationFor(context, AppMotion.state),
+                curve: AppMotion.decelerate,
                 width: i == _introPage ? 26 : 8,
                 height: 8,
                 decoration: BoxDecoration(
@@ -590,7 +731,10 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
         ),
         const SizedBox(height: 22),
         AnimatedSwitcher(
-          duration: const Duration(milliseconds: 200),
+          duration: AppMotion.durationFor(context, AppMotion.state),
+          reverseDuration: AppMotion.durationFor(context, AppMotion.snappy),
+          switchInCurve: AppMotion.decelerate,
+          switchOutCurve: AppMotion.exit,
           child: Column(
             key: ValueKey<int>(_introPage),
             children: [
@@ -811,7 +955,11 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
                         mainAxisSize: MainAxisSize.min,
                         children: [
                           AnimatedContainer(
-                            duration: const Duration(milliseconds: 160),
+                            duration: AppMotion.durationFor(
+                              context,
+                              AppMotion.snappy,
+                            ),
+                            curve: AppMotion.decelerate,
                             width: 20,
                             height: 20,
                             decoration: BoxDecoration(
@@ -942,7 +1090,7 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
         ),
         const SizedBox(height: 14),
         Text(
-          'Offline-first • Powered by Neon Postgres • Instant Sync',
+          'Offline-first • Securely synced across devices',
           textAlign: TextAlign.center,
           style: theme.textTheme.bodySmall?.copyWith(
             color: theme.colorScheme.onSurfaceVariant,
@@ -1043,7 +1191,7 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
                 ),
                 const SizedBox(height: 6),
                 Text(
-                  'Set up your hostel profile. Data is synced securely with Neon Cloud.',
+                  'Set up your hostel profile. Your data stays backed up across devices.',
                   textAlign: TextAlign.center,
                   style: AppTheme.textStyle(
                     fontSize: 13,
@@ -1166,44 +1314,76 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
                           ),
                           tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                         ),
-                        child: Text(
-                          _showOptionalNumbers ? 'Hide ⌃' : 'Add ⌄',
-                          style: AppTheme.textStyle(
-                            fontSize: 11.5,
-                            fontWeight: FontWeight.w700,
-                            color: Colors.white,
-                          ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text(
+                              _showOptionalNumbers ? 'Hide' : 'Add',
+                              style: AppTheme.textStyle(
+                                fontSize: 11.5,
+                                fontWeight: FontWeight.w700,
+                                color: Colors.white,
+                              ),
+                            ),
+                            const SizedBox(width: 2),
+                            AnimatedRotation(
+                              turns: _showOptionalNumbers ? 0.5 : 0.0,
+                              duration: AppMotion.durationFor(
+                                context,
+                                AppMotion.snappy,
+                              ),
+                              curve: AppMotion.decelerate,
+                              child: const Icon(
+                                Icons.expand_more_rounded,
+                                size: 16,
+                                color: Colors.white,
+                              ),
+                            ),
+                          ],
                         ),
                       ),
                     ],
                   ),
                 ),
-                if (_showOptionalNumbers) ...[
-                  const SizedBox(height: 12),
-                  TextFormField(
-                    controller: _phoneCtrl,
-                    keyboardType: TextInputType.phone,
-                    textInputAction: TextInputAction.next,
-                    decoration: _roundedInputDecoration(
-                      brightness: brightness,
-                      labelText: 'BD Phone (Optional)',
-                      hintText: '017XXXXXXXX',
-                      prefixIcon: const Icon(Icons.phone_outlined),
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                  TextFormField(
-                    controller: _bkashCtrl,
-                    keyboardType: TextInputType.phone,
-                    textInputAction: TextInputAction.done,
-                    decoration: _roundedInputDecoration(
-                      brightness: brightness,
-                      labelText: 'bKash Receipt Number (Optional)',
-                      hintText: '017XXXXXXXX',
-                      prefixIcon: const Icon(Icons.payments_outlined),
-                    ),
-                  ),
-                ],
+                SmoothSizeSwitcher(
+                  child: !_showOptionalNumbers
+                      ? const SizedBox.shrink(
+                          key: ValueKey<String>('auth_optional_closed'),
+                        )
+                      : Padding(
+                          key: const ValueKey<String>('auth_optional_open'),
+                          padding: const EdgeInsets.only(top: 12),
+                          child: Column(
+                            children: [
+                              TextFormField(
+                                controller: _phoneCtrl,
+                                keyboardType: TextInputType.phone,
+                                textInputAction: TextInputAction.next,
+                                decoration: _roundedInputDecoration(
+                                  brightness: brightness,
+                                  labelText: 'BD Phone (Optional)',
+                                  hintText: '017XXXXXXXX',
+                                  prefixIcon: const Icon(Icons.phone_outlined),
+                                ),
+                              ),
+                              const SizedBox(height: 12),
+                              TextFormField(
+                                controller: _bkashCtrl,
+                                keyboardType: TextInputType.phone,
+                                textInputAction: TextInputAction.done,
+                                decoration: _roundedInputDecoration(
+                                  brightness: brightness,
+                                  labelText: 'bKash Receipt Number (Optional)',
+                                  hintText: '017XXXXXXXX',
+                                  prefixIcon: const Icon(
+                                    Icons.payments_outlined,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                ),
               ],
             ),
           ),
@@ -1342,6 +1522,31 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
     final brightness = Theme.of(context).brightness;
     final bottomInset = MediaQuery.viewInsetsOf(context).bottom;
 
+    final stageChild = KeyedSubtree(
+      key: ValueKey<AuthFlowStage>(stage),
+      child: switch (stage) {
+        AuthFlowStage.intro => _buildIntroStage(context, brightness),
+        AuthFlowStage.login => _buildLoginStage(
+            context,
+            brightness,
+            introState,
+          ),
+        AuthFlowStage.register => _buildRegisterStage(context, brightness),
+      },
+    );
+    final stageTransition = AppMotion.spatialEnabled(context)
+        ? FadeTransition(
+            opacity: _stageOpacity,
+            child: SlideTransition(
+              position: _stageSlide,
+              child: stageChild,
+            ),
+          )
+        : FadeTransition(
+            opacity: _stageOpacity,
+            child: stageChild,
+          );
+
     return Scaffold(
       body: SafeArea(
         child: Center(
@@ -1349,13 +1554,7 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
             padding: EdgeInsets.fromLTRB(20, 16, 20, bottomInset + 24),
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 440),
-              child: switch (stage) {
-                AuthFlowStage.intro => _buildIntroStage(context, brightness),
-                AuthFlowStage.login =>
-                  _buildLoginStage(context, brightness, introState),
-                AuthFlowStage.register =>
-                  _buildRegisterStage(context, brightness),
-              },
+              child: stageTransition,
             ),
           ),
         ),

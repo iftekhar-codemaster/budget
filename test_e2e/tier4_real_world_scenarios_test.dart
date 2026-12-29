@@ -464,7 +464,10 @@ void main() {
         expect(readCurrentUser(container)!.nightlyReminderEnabled, isFalse);
 
         // 5) Launch Re-run Setup Wizard (/setup?rerun=true) and revise balances & budget.
-        await scrollAndTap(tester, find.textContaining('Setup Wizard'));
+        await scrollAndTap(
+          tester,
+          find.textContaining('Update Wallet & Budget Setup'),
+        );
         expect(currentLocation(tester), contains('/setup'));
 
         await scrollAndTap(tester, findWizardNextButton().last);

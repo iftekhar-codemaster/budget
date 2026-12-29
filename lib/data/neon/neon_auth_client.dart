@@ -143,7 +143,7 @@ class NeonAuthClient {
     final userRaw = body?['user'];
     if (userRaw is! Map<String, dynamic>) {
       throw const NeonAuthException(
-        'Neon Auth sign-up did not return user details.',
+        'Could not complete sign-up. Please try again.',
       );
     }
     return NeonAuthSessionUser.fromJson(userRaw);
@@ -166,7 +166,7 @@ class NeonAuthClient {
     final userRaw = body?['user'];
     if (userRaw is! Map<String, dynamic>) {
       throw const NeonAuthException(
-        'Neon Auth sign-in did not return user details.',
+        'Could not complete sign-in. Please try again.',
       );
     }
     return NeonAuthSessionUser.fromJson(userRaw);
@@ -220,7 +220,7 @@ class NeonAuthClient {
     final oauthUrl = (socialBody?['url'] as String?)?.trim() ?? '';
     if (oauthUrl.isEmpty || challengeCookies == null || challengeCookies.isEmpty) {
       throw const NeonAuthException(
-        'Neon Auth did not return a valid Google Sign-In URL.',
+        'Could not start Google Sign-In. Please try again.',
       );
     }
 
@@ -370,7 +370,7 @@ class NeonAuthClient {
       return null;
     }
     if (res.statusCode < 200 || res.statusCode >= 300) {
-      throw _extractError(res, fallback: 'Unable to check Neon Auth session.');
+      throw _extractError(res, fallback: 'Unable to verify your session.');
     }
 
     await _captureSessionHeaders(res);
@@ -401,7 +401,7 @@ class NeonAuthClient {
     final cookie = await _loadCookieHeader();
     if (cookie == null || cookie.isEmpty) {
       throw const NeonAuthException(
-        'Not signed in to Neon Auth.',
+        'Please sign in to continue.',
         statusCode: 401,
       );
     }
@@ -423,14 +423,14 @@ class NeonAuthClient {
       );
     }
     if (res.statusCode < 200 || res.statusCode >= 300) {
-      throw _extractError(res, fallback: 'Failed to obtain auth token.');
+      throw _extractError(res, fallback: 'Session error. Please sign in again.');
     }
 
     await _captureSessionHeaders(res);
     final body = _decodeJsonMap(res.body);
     final token = body?['token'] as String?;
     if (token == null || token.isEmpty) {
-      throw const NeonAuthException('Neon Auth /token returned an empty JWT.');
+      throw const NeonAuthException('Session error. Please sign in again.');
     }
 
     _cacheJwt(token);

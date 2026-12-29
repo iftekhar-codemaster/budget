@@ -3,8 +3,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/constants/default_categories.dart';
 import '../../../core/theme/app_colors.dart';
+import '../../../core/theme/app_motion.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/utils/money.dart';
+import '../../../core/widgets/animated_primitives.dart';
 import '../../../core/widgets/quick_log_sheet.dart';
 import '../../../data/providers/repository_providers.dart';
 import '../../../domain/models/wallet_transaction.dart';
@@ -65,7 +67,7 @@ class _BudgetScreenState extends ConsumerState<BudgetScreen> {
                 ),
                 const SizedBox(height: 6),
                 Text(
-                  '${budgetAsync.error}'.replaceFirst('Exception: ', ''),
+                  'Please check your connection and try again.',
                   textAlign: TextAlign.center,
                   style: Theme.of(context).textTheme.bodySmall,
                 ),
@@ -314,57 +316,75 @@ class _CategorySpendingMixSection extends StatelessWidget {
             ],
           ),
         ),
-        if (selectedCat != null) ...[
-          const SizedBox(height: 10),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-            decoration: BoxDecoration(
-              color: isDark ? AppColors.obsidianElevated : AppColors.obsidian,
-              borderRadius: BorderRadius.circular(18),
-            ),
-            child: Row(
-              children: [
-                Icon(selectedCat.icon, size: 17, color: AppColors.apricot),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Text(
-                    '${selectedCat.label} · ${Money.format(selectedSpent)}',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: AppTheme.textStyle(
-                      fontSize: 12.5,
-                      fontWeight: FontWeight.w700,
-                      color: Colors.white,
-                      fontFeatures: AppColors.tabularFigures,
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 8),
-                GestureDetector(
-                  onTap: onQuickLogExpense,
+        SmoothSizeSwitcher(
+          child: selectedCat == null
+              ? const SizedBox.shrink(
+                  key: ValueKey<String>('selected_cat_empty'),
+                )
+              : Padding(
+                  key: ValueKey<String>('selected_cat_${selectedCat.id}'),
+                  padding: const EdgeInsets.only(top: 10),
                   child: Container(
                     padding: const EdgeInsets.symmetric(
-                      horizontal: 10,
-                      vertical: 5,
+                      horizontal: 14,
+                      vertical: 10,
                     ),
                     decoration: BoxDecoration(
-                      color: AppColors.apricot,
-                      borderRadius: BorderRadius.circular(999),
+                      color: isDark
+                          ? AppColors.obsidianElevated
+                          : AppColors.obsidian,
+                      borderRadius: BorderRadius.circular(18),
                     ),
-                    child: Text(
-                      '+ Log',
-                      style: AppTheme.textStyle(
-                        fontSize: 11.5,
-                        fontWeight: FontWeight.w800,
-                        color: AppColors.obsidian,
-                      ),
+                    child: Row(
+                      children: [
+                        Icon(
+                          selectedCat.icon,
+                          size: 17,
+                          color: AppColors.apricot,
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            '${selectedCat.label} · ${Money.format(selectedSpent)}',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: AppTheme.textStyle(
+                              fontSize: 12.5,
+                              fontWeight: FontWeight.w700,
+                              color: Colors.white,
+                              fontFeatures: AppColors.tabularFigures,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        PressScale(
+                          child: GestureDetector(
+                            onTap: onQuickLogExpense,
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 10,
+                                vertical: 5,
+                              ),
+                              decoration: BoxDecoration(
+                                color: AppColors.apricot,
+                                borderRadius: BorderRadius.circular(999),
+                              ),
+                              child: Text(
+                                '+ Log',
+                                style: AppTheme.textStyle(
+                                  fontSize: 11.5,
+                                  fontWeight: FontWeight.w800,
+                                  color: AppColors.obsidian,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
                   ),
                 ),
-              ],
-            ),
-          ),
-        ],
+        ),
         const SizedBox(height: 10),
         Column(children: rows),
       ],
@@ -432,147 +452,151 @@ class _CategoryMixTileCard extends StatelessWidget {
       borderWidth = 1;
     }
 
-    return Material(
-      color: isSelected
-          ? (isDark
-              ? AppColors.indigoStart.withAlpha(28)
-              : AppColors.primaryContainerLight.withAlpha(120))
-          : (isDark ? AppColors.darkCard : AppColors.lightSurface),
-      borderRadius: BorderRadius.circular(24),
-      child: InkWell(
-        onTap: onTap,
+    return PressScale(
+      scale: 0.97,
+      child: Material(
+        color: Colors.transparent,
         borderRadius: BorderRadius.circular(24),
-        child: Container(
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(24),
-            border: Border.all(color: borderColor, width: borderWidth),
-            boxShadow: isDark ? null : AppColors.lightCardShadow,
-          ),
-          padding: const EdgeInsets.all(14),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Container(
-                    width: 36,
-                    height: 36,
-                    decoration: BoxDecoration(
-                      color: category.color.withAlpha(isDark ? 38 : 26),
-                      shape: BoxShape.circle,
-                    ),
-                    child: Icon(category.icon, color: category.color, size: 18),
-                  ),
-                  const SizedBox(width: 6),
-                  Flexible(
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 8,
-                        vertical: 3,
-                      ),
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(24),
+          child: AnimatedContainer(
+            duration: AppMotion.durationFor(context, AppMotion.snappy),
+            curve: AppMotion.decelerate,
+            decoration: BoxDecoration(
+              color: isSelected
+                  ? (isDark
+                      ? AppColors.indigoStart.withAlpha(28)
+                      : AppColors.primaryContainerLight.withAlpha(120))
+                  : (isDark ? AppColors.darkCard : AppColors.lightSurface),
+              borderRadius: BorderRadius.circular(24),
+              border: Border.all(color: borderColor, width: borderWidth),
+              boxShadow: isDark ? null : AppColors.lightCardShadow,
+            ),
+            padding: const EdgeInsets.all(14),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Container(
+                      width: 36,
+                      height: 36,
                       decoration: BoxDecoration(
-                        color: isOverspent
-                            ? AppColors.coralSoft
-                            : (isNearLimit
-                                ? AppColors.apricotSoft
-                                : trackColor),
-                        borderRadius: BorderRadius.circular(999),
+                        color: category.color.withAlpha(isDark ? 38 : 26),
+                        shape: BoxShape.circle,
                       ),
-                      child: Text(
-                        isOverspent
-                            ? 'Over'
-                            : (isNearLimit ? 'Near' : '$sharePct%'),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: AppTheme.textStyle(
-                          fontSize: 11,
-                          fontWeight: FontWeight.w700,
+                      child:
+                          Icon(category.icon, color: category.color, size: 18),
+                    ),
+                    const SizedBox(width: 6),
+                    Flexible(
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 3,
+                        ),
+                        decoration: BoxDecoration(
                           color: isOverspent
-                              ? AppColors.deboCoral
+                              ? AppColors.coralSoft
                               : (isNearLimit
-                                  ? AppColors.apricotInk
-                                  : theme.colorScheme.onSurfaceVariant),
-                          fontFeatures: AppColors.tabularFigures,
+                                  ? AppColors.apricotSoft
+                                  : trackColor),
+                          borderRadius: BorderRadius.circular(999),
+                        ),
+                        child: Text(
+                          isOverspent
+                              ? 'Over'
+                              : (isNearLimit ? 'Near' : '$sharePct%'),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: AppTheme.textStyle(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w700,
+                            color: isOverspent
+                                ? AppColors.deboCoral
+                                : (isNearLimit
+                                    ? AppColors.apricotInk
+                                    : theme.colorScheme.onSurfaceVariant),
+                            fontFeatures: AppColors.tabularFigures,
+                          ),
                         ),
                       ),
                     ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 10),
-              Text(
-                category.label,
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                style: AppTheme.textStyle(
-                  fontSize: 13,
-                  fontWeight: FontWeight.w700,
-                  color: theme.colorScheme.onSurface,
-                  height: 1.25,
+                  ],
                 ),
-              ),
-              const SizedBox(height: 6),
-              FittedBox(
-                fit: BoxFit.scaleDown,
-                alignment: Alignment.centerLeft,
-                child: Text(
-                  Money.format(spentPaisa),
-                  style: AppTheme.textStyle(
-                    fontSize: 17,
-                    fontWeight: FontWeight.w800,
-                    fontFeatures: AppColors.tabularFigures,
-                    color: isOverspent
-                        ? AppColors.deboCoral
-                        : theme.colorScheme.onSurface,
-                  ),
-                ),
-              ),
-              const SizedBox(height: 2),
-              if (isOverspent)
+                const SizedBox(height: 10),
                 Text(
-                  'Over by ${Money.format(spentPaisa - subLimitPaisa!)}',
-                  maxLines: 1,
+                  category.label,
+                  maxLines: 2,
                   overflow: TextOverflow.ellipsis,
                   style: AppTheme.textStyle(
-                    fontSize: 11.5,
-                    color: AppColors.deboCoral,
+                    fontSize: 13,
                     fontWeight: FontWeight.w700,
-                    fontFeatures: AppColors.tabularFigures,
-                  ),
-                )
-              else if (isNearLimit)
-                Text(
-                  'Near limit',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: AppTheme.textStyle(
-                    fontSize: 11.5,
-                    color: warningColor,
-                    fontWeight: FontWeight.w700,
-                  ),
-                )
-              else
-                Text(
-                  hasSubLimit
-                      ? 'Cap: ${Money.format(subLimitPaisa!)}'
-                      : (spentPaisa > 0
-                          ? '$sharePct% of cycle'
-                          : 'No sub-limit'),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: AppTheme.textStyle(
-                    fontSize: 11.5,
-                    fontWeight: FontWeight.w600,
-                    color: theme.colorScheme.onSurfaceVariant,
-                    fontFeatures: AppColors.tabularFigures,
+                    color: theme.colorScheme.onSurface,
+                    height: 1.25,
                   ),
                 ),
-              const SizedBox(height: 8),
-              ClipRRect(
-                borderRadius: BorderRadius.circular(999),
-                child: LinearProgressIndicator(
+                const SizedBox(height: 6),
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.centerLeft,
+                  child: AnimatedPaisaText(
+                    paisa: spentPaisa,
+                    style: AppTheme.textStyle(
+                      fontSize: 17,
+                      fontWeight: FontWeight.w800,
+                      fontFeatures: AppColors.tabularFigures,
+                      color: isOverspent
+                          ? AppColors.deboCoral
+                          : theme.colorScheme.onSurface,
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 2),
+                if (isOverspent)
+                  Text(
+                    'Over by ${Money.format(spentPaisa - subLimitPaisa!)}',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: AppTheme.textStyle(
+                      fontSize: 11.5,
+                      color: AppColors.deboCoral,
+                      fontWeight: FontWeight.w700,
+                      fontFeatures: AppColors.tabularFigures,
+                    ),
+                  )
+                else if (isNearLimit)
+                  Text(
+                    'Near limit',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: AppTheme.textStyle(
+                      fontSize: 11.5,
+                      color: warningColor,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  )
+                else
+                  Text(
+                    hasSubLimit
+                        ? 'Cap: ${Money.format(subLimitPaisa!)}'
+                        : (spentPaisa > 0
+                            ? '$sharePct% of cycle'
+                            : 'No sub-limit'),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: AppTheme.textStyle(
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w600,
+                      color: theme.colorScheme.onSurfaceVariant,
+                      fontFeatures: AppColors.tabularFigures,
+                    ),
+                  ),
+                const SizedBox(height: 8),
+                AnimatedProgressBar(
                   value: hasSubLimit
                       ? subLimitRatio.clamp(0.0, 1.0)
                       : (totalSpentThisCyclePaisa > 0
@@ -583,8 +607,8 @@ class _CategoryMixTileCard extends StatelessWidget {
                   color: barColor,
                   backgroundColor: trackColor,
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),

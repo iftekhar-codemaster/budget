@@ -6,8 +6,10 @@ import 'package:go_router/go_router.dart';
 
 import '../../../core/constants/default_categories.dart';
 import '../../../core/theme/app_colors.dart';
+import '../../../core/theme/app_motion.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/utils/money.dart';
+import '../../../core/widgets/animated_primitives.dart';
 import '../../../core/widgets/counterparty_resolution_card.dart';
 import '../../../core/widgets/hisab_mate_logo.dart';
 import '../../../data/providers/repository_providers.dart';
@@ -432,20 +434,34 @@ class DashboardScreen extends ConsumerWidget {
                 const NetWorthHeroCard(),
                 const SizedBox(height: 14),
 
-                if (pendingEntries.isNotEmpty) ...[
-                  for (var i = 0; i < pendingEntries.length; i++) ...[
-                    if (i > 0) const SizedBox(height: 10),
-                    CounterpartyResolutionCard(
-                      key: ValueKey<String>(
-                        'dashboard_pending_${pendingEntries[i].id}',
-                      ),
-                      entry: pendingEntries[i],
-                      currentUid: uid,
-                      clearFloatingNav: true,
-                    ),
-                  ],
-                  const SizedBox(height: 14),
-                ],
+                SmoothSizeSwitcher(
+                  child: pendingEntries.isEmpty
+                      ? const SizedBox.shrink(
+                          key: ValueKey<String>('dashboard_pending_empty'),
+                        )
+                      : Column(
+                          key: ValueKey<String>(
+                            'dashboard_pending_${pendingEntries.map((e) => e.id).join('_')}',
+                          ),
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            for (var i = 0;
+                                i < pendingEntries.length;
+                                i++) ...[
+                              if (i > 0) const SizedBox(height: 10),
+                              CounterpartyResolutionCard(
+                                key: ValueKey<String>(
+                                  'dashboard_pending_${pendingEntries[i].id}',
+                                ),
+                                entry: pendingEntries[i],
+                                currentUid: uid,
+                                clearFloatingNav: true,
+                              ),
+                            ],
+                            const SizedBox(height: 14),
+                          ],
+                        ),
+                ),
 
                 _QuickActionBar(
                   onLend: () => context.go('/lending'),
@@ -689,22 +705,25 @@ class _HeaderIconCircle extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final brightness = theme.brightness;
-    return Container(
-      width: 38,
-      height: 38,
-      decoration: BoxDecoration(
-        color: brightness == Brightness.dark
-            ? AppColors.darkCard
-            : AppColors.lightSurface,
-        shape: BoxShape.circle,
-        border: Border.all(color: AppColors.hairlineFor(brightness)),
-      ),
-      child: IconButton(
-        tooltip: tooltip,
-        padding: EdgeInsets.zero,
-        iconSize: 19,
-        onPressed: onPressed,
-        icon: Icon(icon),
+    return PressScale(
+      scale: 0.92,
+      child: Container(
+        width: 38,
+        height: 38,
+        decoration: BoxDecoration(
+          color: brightness == Brightness.dark
+              ? AppColors.darkCard
+              : AppColors.lightSurface,
+          shape: BoxShape.circle,
+          border: Border.all(color: AppColors.hairlineFor(brightness)),
+        ),
+        child: IconButton(
+          tooltip: tooltip,
+          padding: EdgeInsets.zero,
+          iconSize: 19,
+          onPressed: onPressed,
+          icon: Icon(icon),
+        ),
       ),
     );
   }
@@ -801,41 +820,44 @@ class _QuickCircleAction extends StatelessWidget {
         : AppColors.surfaceContainerFor(brightness);
     final iconColor = isHighlighted ? Colors.white : theme.colorScheme.onSurface;
 
-    return InkWell(
-      borderRadius: BorderRadius.circular(18),
-      onTap: onTap,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 2),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Container(
-              width: 42,
-              height: 42,
-              decoration: BoxDecoration(
-                color: pillBg,
-                borderRadius: BorderRadius.circular(15),
-              ),
-              child: Icon(
-                icon,
-                size: 19,
-                color: iconColor,
-              ),
-            ),
-            const SizedBox(height: 6),
-            FittedBox(
-              fit: BoxFit.scaleDown,
-              child: Text(
-                label,
-                maxLines: 1,
-                style: AppTheme.textStyle(
-                  fontSize: 11.5,
-                  fontWeight: FontWeight.w600,
-                  color: theme.colorScheme.onSurface,
+    return PressScale(
+      scale: 0.94,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(18),
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 2),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                width: 42,
+                height: 42,
+                decoration: BoxDecoration(
+                  color: pillBg,
+                  borderRadius: BorderRadius.circular(15),
+                ),
+                child: Icon(
+                  icon,
+                  size: 19,
+                  color: iconColor,
                 ),
               ),
-            ),
-          ],
+              const SizedBox(height: 6),
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  style: AppTheme.textStyle(
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.w600,
+                    color: theme.colorScheme.onSurface,
+                  ),
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -1142,7 +1164,12 @@ class _WeeklySpendingCard extends StatelessWidget {
                         child: Column(
                           mainAxisAlignment: MainAxisAlignment.end,
                           children: [
-                            Container(
+                            AnimatedContainer(
+                              duration: AppMotion.durationFor(
+                                context,
+                                AppMotion.state,
+                              ),
+                              curve: AppMotion.decelerate,
                               width: 22,
                               height: height,
                               decoration: BoxDecoration(

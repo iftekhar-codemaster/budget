@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../core/constants/default_categories.dart';
 import '../../../../core/theme/app_colors.dart';
+import '../../../../core/theme/app_motion.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/utils/money.dart';
 import '../../../../core/widgets/app_toast.dart';
@@ -34,6 +35,7 @@ class BudgetPlanEditorSheet extends ConsumerStatefulWidget {
       isScrollControlled: true,
       useSafeArea: true,
       showDragHandle: false,
+      sheetAnimationStyle: AppMotion.sheetStyle(context),
       constraints: const BoxConstraints(maxWidth: 640),
       builder: (ctx) => BudgetPlanEditorSheet(
         initialPlan: plan,
@@ -486,6 +488,24 @@ class _BudgetPlanEditorSheetState extends ConsumerState<BudgetPlanEditorSheet> {
 
       if (mounted) {
         Navigator.of(context).pop();
+      }
+    } catch (e) {
+      if (messenger != null) {
+        final msg = switch (e) {
+          ArgumentError(:final message)
+              when message is String &&
+                  message.trim().isNotEmpty &&
+                  !message.toLowerCase().contains('http') &&
+                  !message.toLowerCase().contains('neon') &&
+                  !message.toLowerCase().contains('postgres') =>
+            message.trim(),
+          _ => 'Could not save budget plan. Please try again.',
+        };
+        AppToast.showWithMessenger(
+          messenger,
+          message: msg,
+          isError: true,
+        );
       }
     } finally {
       if (mounted) {

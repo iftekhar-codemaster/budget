@@ -5,8 +5,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../../core/theme/app_colors.dart';
+import '../../../../core/theme/app_motion.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/utils/money.dart';
+import '../../../../core/widgets/animated_primitives.dart';
 import '../../../../core/widgets/quick_log_sheet.dart';
 import '../../../../data/providers/repository_providers.dart';
 import '../../../../domain/models/wallet.dart';
@@ -64,6 +66,7 @@ class NetWorthHeroCard extends ConsumerWidget {
         isScrollControlled: true,
         useSafeArea: true,
         showDragHandle: true,
+        sheetAnimationStyle: AppMotion.sheetStyle(context),
         builder: (_) => _NetWorthAndSafePaceSheet(
           availablePaisa: availablePaisa,
           debtSummary: debtSummary,
@@ -74,7 +77,8 @@ class NetWorthHeroCard extends ConsumerWidget {
       );
     }
 
-    return Stack(
+    return EntranceReveal(
+      child: Stack(
       clipBehavior: Clip.none,
       children: [
         // Back / Top Apricot Peek Card
@@ -89,54 +93,56 @@ class NetWorthHeroCard extends ConsumerWidget {
           child: Row(
             children: [
               Flexible(
-                child: Material(
-                  color: Colors.transparent,
-                  borderRadius: BorderRadius.circular(999),
-                  child: InkWell(
-                    key: const ValueKey<String>('hero_effective_net_btn'),
+                child: PressScale(
+                  child: Material(
+                    color: Colors.transparent,
                     borderRadius: BorderRadius.circular(999),
-                    onTap: openBreakdownSheet,
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 2,
-                        vertical: 2,
-                      ),
-                      child: FittedBox(
-                        fit: BoxFit.scaleDown,
-                        alignment: Alignment.centerLeft,
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            const Icon(
-                              Icons.account_balance_wallet_outlined,
-                              size: 15,
-                              color: AppColors.obsidian,
-                            ),
-                            const SizedBox(width: 6),
-                            Text(
-                              'Effective Net ',
-                              style: AppTheme.textStyle(
-                                fontSize: 12,
-                                fontWeight: FontWeight.w600,
-                                color: AppColors.obsidian.withAlpha(200),
-                              ),
-                            ),
-                            Text(
-                              Money.format(effectivePaisa),
-                              style: AppTheme.textStyle(
-                                fontSize: 12.5,
-                                fontWeight: FontWeight.w800,
+                    child: InkWell(
+                      key: const ValueKey<String>('hero_effective_net_btn'),
+                      borderRadius: BorderRadius.circular(999),
+                      onTap: openBreakdownSheet,
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 2,
+                          vertical: 2,
+                        ),
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          alignment: Alignment.centerLeft,
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              const Icon(
+                                Icons.account_balance_wallet_outlined,
+                                size: 15,
                                 color: AppColors.obsidian,
-                                fontFeatures: AppColors.tabularFigures,
                               ),
-                            ),
-                            const SizedBox(width: 3),
-                            Icon(
-                              Icons.info_outline_rounded,
-                              size: 13,
-                              color: AppColors.obsidian.withAlpha(170),
-                            ),
-                          ],
+                              const SizedBox(width: 6),
+                              Text(
+                                'Effective Net ',
+                                style: AppTheme.textStyle(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w600,
+                                  color: AppColors.obsidian.withAlpha(200),
+                                ),
+                              ),
+                              AnimatedPaisaText(
+                                paisa: effectivePaisa,
+                                style: AppTheme.textStyle(
+                                  fontSize: 12.5,
+                                  fontWeight: FontWeight.w800,
+                                  color: AppColors.obsidian,
+                                  fontFeatures: AppColors.tabularFigures,
+                                ),
+                              ),
+                              const SizedBox(width: 3),
+                              Icon(
+                                Icons.info_outline_rounded,
+                                size: 13,
+                                color: AppColors.obsidian.withAlpha(170),
+                              ),
+                            ],
+                          ),
                         ),
                       ),
                     ),
@@ -147,31 +153,33 @@ class NetWorthHeroCard extends ConsumerWidget {
               Flexible(
                 child: Align(
                   alignment: Alignment.centerRight,
-                  child: Material(
-                    color: AppColors.obsidian.withAlpha(22),
-                    borderRadius: BorderRadius.circular(999),
-                    child: InkWell(
+                  child: PressScale(
+                    child: Material(
+                      color: AppColors.obsidian.withAlpha(22),
                       borderRadius: BorderRadius.circular(999),
-                      onTap: () => context.go(
-                        budgetStatus != null ? '/budget' : '/lending',
-                      ),
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 10,
-                          vertical: 4,
+                      child: InkWell(
+                        borderRadius: BorderRadius.circular(999),
+                        onTap: () => context.go(
+                          budgetStatus != null ? '/budget' : '/lending',
                         ),
-                        child: FittedBox(
-                          fit: BoxFit.scaleDown,
-                          child: Text(
-                            budgetStatus != null
-                                ? 'Safe today: ${Money.format(budgetStatus.safeToSpendTodayPaisa)}'
-                                : 'Net debt: ${Money.format(debtSummary.netPositionPaisa, showPlusSign: true)}',
-                            maxLines: 1,
-                            style: AppTheme.textStyle(
-                              fontSize: 11.5,
-                              fontWeight: FontWeight.w700,
-                              color: AppColors.obsidian,
-                              fontFeatures: AppColors.tabularFigures,
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 10,
+                            vertical: 4,
+                          ),
+                          child: FittedBox(
+                            fit: BoxFit.scaleDown,
+                            child: Text(
+                              budgetStatus != null
+                                  ? 'Safe today: ${Money.format(budgetStatus.safeToSpendTodayPaisa)}'
+                                  : 'Net debt: ${Money.format(debtSummary.netPositionPaisa, showPlusSign: true)}',
+                              maxLines: 1,
+                              style: AppTheme.textStyle(
+                                fontSize: 11.5,
+                                fontWeight: FontWeight.w700,
+                                color: AppColors.obsidian,
+                                fontFeatures: AppColors.tabularFigures,
+                              ),
                             ),
                           ),
                         ),
@@ -224,8 +232,8 @@ class NetWorthHeroCard extends ConsumerWidget {
                                 FittedBox(
                                   fit: BoxFit.scaleDown,
                                   alignment: Alignment.centerLeft,
-                                  child: Text(
-                                    Money.format(availablePaisa),
+                                  child: AnimatedPaisaText(
+                                    paisa: availablePaisa,
                                     style: AppTheme.textStyle(
                                       fontSize: 34,
                                       fontWeight: FontWeight.w800,
@@ -242,54 +250,57 @@ class NetWorthHeroCard extends ConsumerWidget {
                           if (budgetStatus != null) ...[
                             const SizedBox(width: 8),
                             Flexible(
-                              child: Material(
-                                color: Colors.white.withAlpha(32),
-                                borderRadius: BorderRadius.circular(999),
-                                child: InkWell(
+                              child: PressScale(
+                                child: Material(
+                                  color: Colors.white.withAlpha(32),
                                   borderRadius: BorderRadius.circular(999),
-                                  onTap: openBreakdownSheet,
-                                  child: Container(
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 10,
-                                      vertical: 5,
-                                    ),
-                                    decoration: BoxDecoration(
-                                      borderRadius: BorderRadius.circular(999),
-                                      border: Border.all(
-                                        color: Colors.white.withAlpha(40),
+                                  child: InkWell(
+                                    borderRadius: BorderRadius.circular(999),
+                                    onTap: openBreakdownSheet,
+                                    child: Container(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 10,
+                                        vertical: 5,
                                       ),
-                                    ),
-                                    child: FittedBox(
-                                      fit: BoxFit.scaleDown,
-                                      child: Row(
-                                        mainAxisSize: MainAxisSize.min,
-                                        children: [
-                                          Container(
-                                            width: 7,
-                                            height: 7,
-                                            decoration: BoxDecoration(
-                                              color: isOverToday
-                                                  ? AppColors.apricot
-                                                  : AppColors.paboGreen,
-                                              shape: BoxShape.circle,
+                                      decoration: BoxDecoration(
+                                        borderRadius:
+                                            BorderRadius.circular(999),
+                                        border: Border.all(
+                                          color: Colors.white.withAlpha(40),
+                                        ),
+                                      ),
+                                      child: FittedBox(
+                                        fit: BoxFit.scaleDown,
+                                        child: Row(
+                                          mainAxisSize: MainAxisSize.min,
+                                          children: [
+                                            Container(
+                                              width: 7,
+                                              height: 7,
+                                              decoration: BoxDecoration(
+                                                color: isOverToday
+                                                    ? AppColors.apricot
+                                                    : AppColors.paboGreen,
+                                                shape: BoxShape.circle,
+                                              ),
                                             ),
-                                          ),
-                                          const SizedBox(width: 6),
-                                          Text(
-                                            isOverToday
-                                                ? 'Over pace · ${budgetStatus.remainingDaysInCycle}d left'
-                                                : 'On track · ${budgetStatus.remainingDaysInCycle}d left',
-                                            maxLines: 1,
-                                            softWrap: false,
-                                            style: AppTheme.textStyle(
-                                              fontSize: 11,
-                                              fontWeight: FontWeight.w700,
-                                              color: Colors.white,
-                                              fontFeatures:
-                                                  AppColors.tabularFigures,
+                                            const SizedBox(width: 6),
+                                            Text(
+                                              isOverToday
+                                                  ? 'Over pace · ${budgetStatus.remainingDaysInCycle}d left'
+                                                  : 'On track · ${budgetStatus.remainingDaysInCycle}d left',
+                                              maxLines: 1,
+                                              softWrap: false,
+                                              style: AppTheme.textStyle(
+                                                fontSize: 11,
+                                                fontWeight: FontWeight.w700,
+                                                color: Colors.white,
+                                                fontFeatures:
+                                                    AppColors.tabularFigures,
+                                              ),
                                             ),
-                                          ),
-                                        ],
+                                          ],
+                                        ),
                                       ),
                                     ),
                                   ),
@@ -324,7 +335,7 @@ class NetWorthHeroCard extends ConsumerWidget {
                           Expanded(
                             child: _DebtStatusPill(
                               label: 'Pabo (To Receive)',
-                              value: Money.format(debtSummary.totalPaboPaisa),
+                              paisa: debtSummary.totalPaboPaisa,
                               dotColor: AppColors.paboGreen,
                               onTap: () => context.go('/lending'),
                             ),
@@ -333,7 +344,7 @@ class NetWorthHeroCard extends ConsumerWidget {
                           Expanded(
                             child: _DebtStatusPill(
                               label: 'Debo (To Pay)',
-                              value: Money.format(debtSummary.totalDeboPaisa),
+                              paisa: debtSummary.totalDeboPaisa,
                               dotColor: AppColors.coralNegative,
                               onTap: () => context.go('/lending'),
                             ),
@@ -384,18 +395,12 @@ class NetWorthHeroCard extends ConsumerWidget {
                                       ],
                                     ),
                                     const SizedBox(height: 5),
-                                    ClipRRect(
-                                      borderRadius: BorderRadius.circular(999),
-                                      child: LinearProgressIndicator(
-                                        value: barProgress,
-                                        minHeight: 5,
-                                        backgroundColor:
-                                            Colors.white.withAlpha(56),
-                                        valueColor:
-                                            const AlwaysStoppedAnimation<Color>(
-                                          AppColors.apricot,
-                                        ),
-                                      ),
+                                    AnimatedProgressBar(
+                                      value: barProgress,
+                                      minHeight: 5,
+                                      backgroundColor:
+                                          Colors.white.withAlpha(56),
+                                      color: AppColors.apricot,
                                     ),
                                   ],
                                 )
@@ -423,55 +428,58 @@ class NetWorthHeroCard extends ConsumerWidget {
               Positioned(
                 right: 0,
                 bottom: 0,
-                child: Material(
-                  color: AppColors.obsidian,
-                  borderRadius: BorderRadius.circular(999),
-                  elevation: 3,
-                  shadowColor: Colors.black.withAlpha(80),
-                  child: InkWell(
-                    key: const ValueKey<String>('hero_quick_log_btn'),
+                child: PressScale(
+                  child: Material(
+                    color: AppColors.obsidian,
                     borderRadius: BorderRadius.circular(999),
-                    onTap: () => showModalBottomSheet<void>(
-                      context: context,
-                      useRootNavigator: true,
-                      isScrollControlled: true,
-                      useSafeArea: true,
-                      showDragHandle: true,
-                      builder: (_) => const QuickLogSheet(),
-                    ),
-                    child: Container(
-                      width: 130,
-                      height: 44,
-                      padding: const EdgeInsets.symmetric(horizontal: 14),
-                      decoration: BoxDecoration(
-                        borderRadius: BorderRadius.circular(999),
-                        border: Border.all(
-                          color: Colors.white.withAlpha(26),
-                          width: 1,
-                        ),
+                    elevation: 3,
+                    shadowColor: Colors.black.withAlpha(80),
+                    child: InkWell(
+                      key: const ValueKey<String>('hero_quick_log_btn'),
+                      borderRadius: BorderRadius.circular(999),
+                      onTap: () => showModalBottomSheet<void>(
+                        context: context,
+                        useRootNavigator: true,
+                        isScrollControlled: true,
+                        useSafeArea: true,
+                        showDragHandle: true,
+                        sheetAnimationStyle: AppMotion.sheetStyle(context),
+                        builder: (_) => const QuickLogSheet(),
                       ),
-                      child: Row(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          const Icon(
-                            Icons.bolt_rounded,
-                            size: 18,
-                            color: AppColors.apricot,
+                      child: Container(
+                        width: 130,
+                        height: 44,
+                        padding: const EdgeInsets.symmetric(horizontal: 14),
+                        decoration: BoxDecoration(
+                          borderRadius: BorderRadius.circular(999),
+                          border: Border.all(
+                            color: Colors.white.withAlpha(26),
+                            width: 1,
                           ),
-                          const SizedBox(width: 6),
-                          Flexible(
-                            child: Text(
-                              'Quick Log',
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: AppTheme.textStyle(
-                                fontSize: 13,
-                                fontWeight: FontWeight.w700,
-                                color: Colors.white,
+                        ),
+                        child: Row(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            const Icon(
+                              Icons.bolt_rounded,
+                              size: 18,
+                              color: AppColors.apricot,
+                            ),
+                            const SizedBox(width: 6),
+                            Flexible(
+                              child: Text(
+                                'Quick Log',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: AppTheme.textStyle(
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w700,
+                                  color: Colors.white,
+                                ),
                               ),
                             ),
-                          ),
-                        ],
+                          ],
+                        ),
                       ),
                     ),
                   ),
@@ -481,6 +489,7 @@ class NetWorthHeroCard extends ConsumerWidget {
           ),
         ),
       ],
+      ),
     );
   }
 }
@@ -532,73 +541,75 @@ class _HeroWalletPill extends StatelessWidget {
 class _DebtStatusPill extends StatelessWidget {
   const _DebtStatusPill({
     required this.label,
-    required this.value,
+    required this.paisa,
     required this.dotColor,
     required this.onTap,
   });
 
   final String label;
-  final String value;
+  final int paisa;
   final Color dotColor;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
-    return Material(
-      color: Colors.white.withAlpha(28),
-      borderRadius: BorderRadius.circular(18),
-      child: InkWell(
+    return PressScale(
+      child: Material(
+        color: Colors.white.withAlpha(28),
         borderRadius: BorderRadius.circular(18),
-        onTap: onTap,
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(18),
-            border: Border.all(color: Colors.white.withAlpha(34)),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                children: [
-                  Container(
-                    width: 7,
-                    height: 7,
-                    decoration: BoxDecoration(
-                      color: dotColor,
-                      shape: BoxShape.circle,
-                    ),
-                  ),
-                  const SizedBox(width: 5),
-                  Expanded(
-                    child: Text(
-                      label,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: AppTheme.textStyle(
-                        fontSize: 10.5,
-                        fontWeight: FontWeight.w600,
-                        color: Colors.white.withAlpha(220),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(18),
+          onTap: onTap,
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(18),
+              border: Border.all(color: Colors.white.withAlpha(34)),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Container(
+                      width: 7,
+                      height: 7,
+                      decoration: BoxDecoration(
+                        color: dotColor,
+                        shape: BoxShape.circle,
                       ),
                     ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 3),
-              FittedBox(
-                fit: BoxFit.scaleDown,
-                alignment: Alignment.centerLeft,
-                child: Text(
-                  value,
-                  style: AppTheme.textStyle(
-                    fontSize: 16,
-                    fontWeight: FontWeight.w800,
-                    fontFeatures: AppColors.tabularFigures,
-                    color: Colors.white,
+                    const SizedBox(width: 5),
+                    Expanded(
+                      child: Text(
+                        label,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: AppTheme.textStyle(
+                          fontSize: 10.5,
+                          fontWeight: FontWeight.w600,
+                          color: Colors.white.withAlpha(220),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 3),
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.centerLeft,
+                  child: AnimatedPaisaText(
+                    paisa: paisa,
+                    style: AppTheme.textStyle(
+                      fontSize: 16,
+                      fontWeight: FontWeight.w800,
+                      fontFeatures: AppColors.tabularFigures,
+                      color: Colors.white,
+                    ),
                   ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),

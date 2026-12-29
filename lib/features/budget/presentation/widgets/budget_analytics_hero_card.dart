@@ -4,8 +4,10 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../../core/constants/default_categories.dart';
 import '../../../../core/theme/app_colors.dart';
+import '../../../../core/theme/app_motion.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/utils/money.dart';
+import '../../../../core/widgets/animated_primitives.dart';
 import '../../../../domain/services/ledger_calculator.dart';
 
 /// Dark obsidian `#141519` analytics hero card featuring the cycle window,
@@ -229,7 +231,7 @@ class BudgetAnalyticsHeroCard extends StatelessWidget {
           LayoutBuilder(
             builder: (context, constraints) {
               final isWideCard = constraints.maxWidth >= 560;
-              final donutWidget = _buildDonut(totalSpent, slices);
+              final donutWidget = _buildDonut(context, totalSpent, slices);
               final legendWidget = _buildLegendGrid(topFour);
               final cycleStatsRow = _buildCycleStatsColumn(
                 totalSpent: totalSpent,
@@ -312,43 +314,59 @@ class BudgetAnalyticsHeroCard extends StatelessWidget {
     );
   }
 
-  Widget _buildDonut(int totalSpent, List<_DonutSlice> slices) {
+  Widget _buildDonut(
+    BuildContext context,
+    int totalSpent,
+    List<_DonutSlice> slices,
+  ) {
+    final spatial = AppMotion.spatialEnabled(context);
     return SizedBox(
       width: 136,
       height: 136,
-      child: CustomPaint(
-        painter: _CategoryDonutPainter(
-          slices: slices,
-          emptyTrackColor: Colors.white.withAlpha(30),
-        ),
-        child: Center(
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 20),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                FittedBox(
-                  fit: BoxFit.scaleDown,
-                  child: Text(
-                    Money.format(totalSpent),
-                    style: AppTheme.textStyle(
-                      fontSize: 18,
-                      fontWeight: FontWeight.w800,
-                      color: Colors.white,
-                      fontFeatures: AppColors.tabularFigures,
+      child: RepaintBoundary(
+        child: TweenAnimationBuilder<double>(
+          tween: Tween<double>(begin: spatial ? 0.0 : 1.0, end: 1.0),
+          duration: AppMotion.durationFor(context, AppMotion.chart),
+          curve: AppMotion.decelerate,
+          builder: (context, sweepProgress, child) {
+            return CustomPaint(
+              painter: _CategoryDonutPainter(
+                slices: slices,
+                emptyTrackColor: Colors.white.withAlpha(30),
+                sweepProgress: spatial ? sweepProgress : 1.0,
+              ),
+              child: child,
+            );
+          },
+          child: Center(
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 20),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: AnimatedPaisaText(
+                      paisa: totalSpent,
+                      style: AppTheme.textStyle(
+                        fontSize: 18,
+                        fontWeight: FontWeight.w800,
+                        color: Colors.white,
+                        fontFeatures: AppColors.tabularFigures,
+                      ),
                     ),
                   ),
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  'Cycle Spent',
-                  style: AppTheme.textStyle(
-                    fontSize: 10.5,
-                    fontWeight: FontWeight.w600,
-                    color: Colors.white.withAlpha(165),
+                  const SizedBox(height: 2),
+                  Text(
+                    'Cycle Spent',
+                    style: AppTheme.textStyle(
+                      fontSize: 10.5,
+                      fontWeight: FontWeight.w600,
+                      color: Colors.white.withAlpha(165),
+                    ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
         ),
@@ -376,8 +394,8 @@ class BudgetAnalyticsHeroCard extends StatelessWidget {
         FittedBox(
           fit: BoxFit.scaleDown,
           alignment: Alignment.centerLeft,
-          child: Text(
-            Money.format(status.plan.totalLimitPaisa),
+          child: AnimatedPaisaText(
+            paisa: status.plan.totalLimitPaisa,
             style: AppTheme.textStyle(
               fontSize: 18,
               fontWeight: FontWeight.w800,
@@ -399,10 +417,10 @@ class BudgetAnalyticsHeroCard extends StatelessWidget {
         FittedBox(
           fit: BoxFit.scaleDown,
           alignment: Alignment.centerLeft,
-          child: Text(
-            isOver
-                ? Money.format(status.remainingBudgetPaisa.abs())
-                : Money.format(remainingPositive),
+          child: AnimatedPaisaText(
+            paisa: isOver
+                ? status.remainingBudgetPaisa.abs()
+                : remainingPositive,
             style: AppTheme.textStyle(
               fontSize: 16,
               fontWeight: FontWeight.w800,
@@ -435,7 +453,7 @@ class BudgetAnalyticsHeroCard extends StatelessWidget {
         Expanded(
           child: _ObsidianStatChip(
             label: 'Monthly Cap',
-            value: Money.format(status.plan.totalLimitPaisa),
+            paisa: status.plan.totalLimitPaisa,
             valueColor: Colors.white,
           ),
         ),
@@ -443,9 +461,9 @@ class BudgetAnalyticsHeroCard extends StatelessWidget {
         Expanded(
           child: _ObsidianStatChip(
             label: isOver ? 'Over Cap By' : 'Remaining',
-            value: isOver
-                ? Money.format(status.remainingBudgetPaisa.abs())
-                : Money.format(remainingPositive),
+            paisa: isOver
+                ? status.remainingBudgetPaisa.abs()
+                : remainingPositive,
             valueColor: isOver ? AppColors.coralNegative : AppColors.paboGreen,
           ),
         ),
@@ -515,16 +533,24 @@ class BudgetAnalyticsHeroCard extends StatelessWidget {
 class _ObsidianStatChip extends StatelessWidget {
   const _ObsidianStatChip({
     required this.label,
-    required this.value,
+    this.value,
+    this.paisa,
     required this.valueColor,
   });
 
   final String label;
-  final String value;
+  final String? value;
+  final int? paisa;
   final Color valueColor;
 
   @override
   Widget build(BuildContext context) {
+    final textStyle = AppTheme.textStyle(
+      fontSize: 14.5,
+      fontWeight: FontWeight.w800,
+      color: valueColor,
+      fontFeatures: AppColors.tabularFigures,
+    );
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
       decoration: BoxDecoration(
@@ -549,15 +575,9 @@ class _ObsidianStatChip extends StatelessWidget {
           FittedBox(
             fit: BoxFit.scaleDown,
             alignment: Alignment.centerLeft,
-            child: Text(
-              value,
-              style: AppTheme.textStyle(
-                fontSize: 14.5,
-                fontWeight: FontWeight.w800,
-                color: valueColor,
-                fontFeatures: AppColors.tabularFigures,
-              ),
-            ),
+            child: paisa != null
+                ? AnimatedPaisaText(paisa: paisa!, style: textStyle)
+                : Text(value ?? '', style: textStyle),
           ),
         ],
       ),
@@ -662,10 +682,12 @@ class _CategoryDonutPainter extends CustomPainter {
   const _CategoryDonutPainter({
     required this.slices,
     required this.emptyTrackColor,
+    this.sweepProgress = 1.0,
   });
 
   final List<_DonutSlice> slices;
   final Color emptyTrackColor;
+  final double sweepProgress;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -683,26 +705,45 @@ class _CategoryDonutPainter extends CustomPainter {
       return;
     }
 
+    final clampedSweep = sweepProgress.clamp(0.0, 1.0);
+    if (clampedSweep <= 0.0) {
+      final trackPaint = Paint()
+        ..color = emptyTrackColor
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = strokeWidth;
+      canvas.drawCircle(center, radius, trackPaint);
+      return;
+    }
+
     final gapRadians = slices.length > 1 ? 0.045 : 0.0;
     final totalAvailableAngle = (2 * math.pi) - (gapRadians * slices.length);
+    final maxAnimatedAngle = (2 * math.pi) * clampedSweep;
     var startAngle = -math.pi / 2;
+    var consumedAngle = 0.0;
 
     for (final slice in slices) {
-      final sweep = math.max(0.025, totalAvailableAngle * slice.share);
-      final paint = Paint()
-        ..color = slice.category.color
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = strokeWidth
-        ..strokeCap = StrokeCap.butt;
-      canvas.drawArc(rect, startAngle, sweep, false, paint);
-      startAngle += sweep + gapRadians;
+      if (consumedAngle >= maxAnimatedAngle) break;
+      final fullSweep = math.max(0.025, totalAvailableAngle * slice.share);
+      final remainingAngle = maxAnimatedAngle - consumedAngle;
+      final drawSweep = math.min(fullSweep, remainingAngle);
+      if (drawSweep > 0) {
+        final paint = Paint()
+          ..color = slice.category.color
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = strokeWidth
+          ..strokeCap = StrokeCap.butt;
+        canvas.drawArc(rect, startAngle, drawSweep, false, paint);
+      }
+      startAngle += fullSweep + gapRadians;
+      consumedAngle += fullSweep + gapRadians;
     }
   }
 
   @override
   bool shouldRepaint(covariant _CategoryDonutPainter oldDelegate) {
     if (oldDelegate.slices.length != slices.length ||
-        oldDelegate.emptyTrackColor != emptyTrackColor) {
+        oldDelegate.emptyTrackColor != emptyTrackColor ||
+        oldDelegate.sweepProgress != sweepProgress) {
       return true;
     }
     for (var i = 0; i < slices.length; i++) {

@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../core/constants/quick_presets.dart';
 import '../../../../core/theme/app_colors.dart';
+import '../../../../core/theme/app_motion.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/utils/money.dart';
 import '../../../../core/widgets/app_toast.dart';
@@ -36,6 +37,7 @@ class WalletTransferSheet extends ConsumerStatefulWidget {
       useRootNavigator: true,
       isScrollControlled: true,
       useSafeArea: true,
+      sheetAnimationStyle: AppMotion.sheetStyle(context),
       constraints: const BoxConstraints(maxWidth: 560),
       builder: (ctx) => WalletTransferSheet(
         initialFromWalletId: initialFromWalletId,
@@ -653,9 +655,18 @@ class _WalletTransferSheetState extends ConsumerState<WalletTransferSheet> {
       }
     } catch (e) {
       if (messenger != null) {
+        final msg = switch (e) {
+          ArgumentError(:final message)
+              when message is String &&
+                  message.trim().isNotEmpty &&
+                  !message.toLowerCase().contains('http') &&
+                  !message.toLowerCase().contains('neon') =>
+            message.trim(),
+          _ => 'Transfer failed. Please try again.',
+        };
         AppToast.showWithMessenger(
           messenger,
-          message: 'Transfer failed: $e',
+          message: msg,
           isError: true,
         );
       }

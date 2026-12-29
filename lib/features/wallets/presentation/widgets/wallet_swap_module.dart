@@ -3,8 +3,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../core/constants/quick_presets.dart';
 import '../../../../core/theme/app_colors.dart';
+import '../../../../core/theme/app_motion.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/utils/money.dart';
+import '../../../../core/widgets/animated_primitives.dart';
 import '../../../../core/widgets/app_toast.dart';
 import '../../../../data/providers/repository_providers.dart';
 import '../../../../domain/enums/ledger_enums.dart';
@@ -37,6 +39,7 @@ class _WalletSwapModuleState extends ConsumerState<WalletSwapModule> {
   bool _initialized = false;
   bool _isSubmitting = false;
   bool _showValidationErrors = true;
+  double _swapTurns = 0.0;
 
   @override
   void dispose() {
@@ -150,6 +153,7 @@ class _WalletSwapModuleState extends ConsumerState<WalletSwapModule> {
       final oldFrom = _fromWalletId;
       _fromWalletId = _toWalletId;
       _toWalletId = oldFrom;
+      _swapTurns += 0.5;
       _feeManuallyEdited = false;
       _showValidationErrors = true;
       _syncSuggestedFee(wallets);
@@ -188,6 +192,7 @@ class _WalletSwapModuleState extends ConsumerState<WalletSwapModule> {
       useRootNavigator: true,
       useSafeArea: true,
       showDragHandle: true,
+      sheetAnimationStyle: AppMotion.sheetStyle(context),
       builder: (ctx) => Padding(
         padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
         child: Column(
@@ -380,56 +385,78 @@ class _WalletSwapModuleState extends ConsumerState<WalletSwapModule> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Row(
+          Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: 8,
+            runSpacing: 6,
             children: [
-              Container(
-                width: 30,
-                height: 30,
-                decoration: BoxDecoration(
-                  color: AppColors.obsidian,
-                  borderRadius: BorderRadius.circular(10),
-                ),
-                child: const Icon(
-                  Icons.currency_exchange_rounded,
-                  size: 16,
-                  color: Colors.white,
-                ),
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Text(
-                  'Cash-Out & Instant Swap',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: AppTheme.textStyle(
-                    fontSize: 15,
-                    fontWeight: FontWeight.w800,
-                    color: theme.colorScheme.onSurface,
-                  ),
-                ),
-              ),
-              if (suggestedRate > 0 && !_zeroFee)
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 9,
-                    vertical: 4,
-                  ),
-                  decoration: BoxDecoration(
-                    color: isDark
-                        ? AppColors.secondaryContainerDark
-                        : AppColors.apricotSoft,
-                    borderRadius: BorderRadius.circular(999),
-                  ),
-                  child: Text(
-                    '${(suggestedRate * 100).toStringAsFixed(2)}% Cash-Out',
-                    style: AppTheme.textStyle(
-                      fontSize: 11,
-                      fontWeight: FontWeight.w700,
-                      color: isDark ? AppColors.apricot : AppColors.apricotInk,
-                      fontFeatures: AppColors.tabularFigures,
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Container(
+                    width: 30,
+                    height: 30,
+                    decoration: BoxDecoration(
+                      color: AppColors.obsidian,
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    child: const Icon(
+                      Icons.currency_exchange_rounded,
+                      size: 16,
+                      color: Colors.white,
                     ),
                   ),
-                ),
+                  const SizedBox(width: 8),
+                  Flexible(
+                    child: Text(
+                      'Cash-Out & Instant Swap',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: AppTheme.textStyle(
+                        fontSize: 15,
+                        fontWeight: FontWeight.w800,
+                        color: theme.colorScheme.onSurface,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              SingleChildFade(
+                duration: AppMotion.snappy,
+                child: (suggestedRate > 0 && !_zeroFee)
+                    ? Container(
+                        key: ValueKey<String>(
+                          'cashout_badge_${suggestedRate.toStringAsFixed(4)}',
+                        ),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 9,
+                          vertical: 4,
+                        ),
+                        decoration: BoxDecoration(
+                          color: isDark
+                              ? AppColors.secondaryContainerDark
+                              : AppColors.apricotSoft,
+                          borderRadius: BorderRadius.circular(999),
+                        ),
+                        child: Text(
+                          '${(suggestedRate * 100).toStringAsFixed(2)}% Cash-Out',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: AppTheme.textStyle(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w700,
+                            color: isDark
+                                ? AppColors.apricot
+                                : AppColors.apricotInk,
+                            fontFeatures: AppColors.tabularFigures,
+                          ),
+                        ),
+                      )
+                    : const SizedBox.shrink(
+                        key: ValueKey<String>('cashout_badge_empty'),
+                      ),
+              ),
             ],
           ),
           const SizedBox(height: 12),
@@ -452,55 +479,65 @@ class _WalletSwapModuleState extends ConsumerState<WalletSwapModule> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        Row(
+                        Wrap(
+                          alignment: WrapAlignment.spaceBetween,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          spacing: 8,
+                          runSpacing: 6,
                           children: [
-                            Text(
-                              'From',
-                              style: AppTheme.textStyle(
-                                fontSize: 12,
-                                fontWeight: FontWeight.w700,
-                                color: theme.colorScheme.onSurfaceVariant,
-                              ),
-                            ),
-                            const SizedBox(width: 8),
-                            Flexible(
-                              child: _WalletSelectorPill(
-                                key: const ValueKey<String>(
-                                  'swap_from_selector',
+                            Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Text(
+                                  'From',
+                                  style: AppTheme.textStyle(
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w700,
+                                    color: theme.colorScheme.onSurfaceVariant,
+                                  ),
                                 ),
-                                wallet: fromWallet,
-                                onTap: () => _pickWallet(
-                                  context: context,
-                                  title: 'Select Source Wallet',
-                                  options: wallets,
-                                  selectedId: fromWallet.id,
-                                  keyPrefix: 'swap_from_option',
-                                  onSelected: (val) {
-                                    if (val == _fromWalletId) return;
-                                    setState(() {
-                                      final prevFrom = _fromWalletId;
-                                      _fromWalletId = val;
-                                      if (_toWalletId == val) {
-                                        _toWalletId =
-                                            (prevFrom != null &&
-                                                prevFrom != val)
-                                            ? prevFrom
-                                            : wallets
-                                                  .where((w) => w.id != val)
-                                                  .firstOrNull
-                                                  ?.id;
-                                      }
-                                      _feeManuallyEdited = false;
-                                      _showValidationErrors = true;
-                                      _syncSuggestedFee(wallets);
-                                    });
-                                  },
+                                const SizedBox(width: 8),
+                                Flexible(
+                                  child: _WalletSelectorPill(
+                                    key: const ValueKey<String>(
+                                      'swap_from_selector',
+                                    ),
+                                    wallet: fromWallet,
+                                    onTap: () => _pickWallet(
+                                      context: context,
+                                      title: 'Select Source Wallet',
+                                      options: wallets,
+                                      selectedId: fromWallet.id,
+                                      keyPrefix: 'swap_from_option',
+                                      onSelected: (val) {
+                                        if (val == _fromWalletId) return;
+                                        setState(() {
+                                          final prevFrom = _fromWalletId;
+                                          _fromWalletId = val;
+                                          if (_toWalletId == val) {
+                                            _toWalletId =
+                                                (prevFrom != null &&
+                                                    prevFrom != val)
+                                                ? prevFrom
+                                                : wallets
+                                                      .where((w) => w.id != val)
+                                                      .firstOrNull
+                                                      ?.id;
+                                          }
+                                          _feeManuallyEdited = false;
+                                          _showValidationErrors = true;
+                                          _syncSuggestedFee(wallets);
+                                        });
+                                      },
+                                    ),
+                                  ),
                                 ),
-                              ),
+                              ],
                             ),
-                            const SizedBox(width: 8),
                             Text(
                               'Bal: ${Money.format(fromWallet.balancePaisa)}',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
                               style: AppTheme.textStyle(
                                 fontSize: 12,
                                 fontWeight: FontWeight.w700,
@@ -601,46 +638,57 @@ class _WalletSwapModuleState extends ConsumerState<WalletSwapModule> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        Row(
+                        Wrap(
+                          alignment: WrapAlignment.spaceBetween,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          spacing: 8,
+                          runSpacing: 6,
                           children: [
-                            Text(
-                              'To',
-                              style: AppTheme.textStyle(
-                                fontSize: 12,
-                                fontWeight: FontWeight.w700,
-                                color: theme.colorScheme.onSurfaceVariant,
-                              ),
-                            ),
-                            const SizedBox(width: 8),
-                            Flexible(
-                              child: _WalletSelectorPill(
-                                key: const ValueKey<String>(
-                                  'swap_to_selector',
+                            Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Text(
+                                  'To',
+                                  style: AppTheme.textStyle(
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w700,
+                                    color: theme.colorScheme.onSurfaceVariant,
+                                  ),
                                 ),
-                                wallet: toWallet,
-                                onTap: () => _pickWallet(
-                                  context: context,
-                                  title: 'Select Destination Wallet',
-                                  options: destinationOptions,
-                                  selectedId: toWallet.id,
-                                  keyPrefix: 'swap_to_option',
-                                  onSelected: (val) {
-                                    if (val == _toWalletId ||
-                                        val == _fromWalletId) {
-                                      return;
-                                    }
-                                    setState(() {
-                                      _toWalletId = val;
-                                      _feeManuallyEdited = false;
-                                      _syncSuggestedFee(wallets);
-                                    });
-                                  },
+                                const SizedBox(width: 8),
+                                Flexible(
+                                  child: _WalletSelectorPill(
+                                    key: const ValueKey<String>(
+                                      'swap_to_selector',
+                                    ),
+                                    wallet: toWallet,
+                                    onTap: () => _pickWallet(
+                                      context: context,
+                                      title: 'Select Destination Wallet',
+                                      options: destinationOptions,
+                                      selectedId: toWallet.id,
+                                      keyPrefix: 'swap_to_option',
+                                      onSelected: (val) {
+                                        if (val == _toWalletId ||
+                                            val == _fromWalletId) {
+                                          return;
+                                        }
+                                        setState(() {
+                                          _toWalletId = val;
+                                          _feeManuallyEdited = false;
+                                          _syncSuggestedFee(wallets);
+                                        });
+                                      },
+                                    ),
+                                  ),
                                 ),
-                              ),
+                              ],
                             ),
-                            const SizedBox(width: 8),
-                            Text(
-                              'New: ${Money.format(projectedToPaisa)}',
+                            AnimatedPaisaText(
+                              paisa: projectedToPaisa,
+                              prefix: 'New: ',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
                               style: AppTheme.textStyle(
                                 fontSize: 12,
                                 fontWeight: FontWeight.w700,
@@ -659,8 +707,9 @@ class _WalletSwapModuleState extends ConsumerState<WalletSwapModule> {
                                 child: FittedBox(
                                   fit: BoxFit.scaleDown,
                                   alignment: Alignment.centerLeft,
-                                  child: Text(
-                                    '+${Money.format(amountPaisa > 0 ? amountPaisa : 0)}',
+                                  child: AnimatedPaisaText(
+                                    paisa: amountPaisa > 0 ? amountPaisa : 0,
+                                    prefix: '+',
                                     style: AppTheme.textStyle(
                                       fontSize: 22,
                                       fontWeight: FontWeight.w800,
@@ -674,8 +723,9 @@ class _WalletSwapModuleState extends ConsumerState<WalletSwapModule> {
                               ),
                               const SizedBox(width: 8),
                               Flexible(
-                                child: Text(
-                                  '${fromWallet.name} after: ${Money.format(projectedFromPaisa)}',
+                                child: AnimatedPaisaText(
+                                  paisa: projectedFromPaisa,
+                                  prefix: '${fromWallet.name} after: ',
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
                                   style: AppTheme.textStyle(
@@ -719,12 +769,20 @@ class _WalletSwapModuleState extends ConsumerState<WalletSwapModule> {
                     key: const ValueKey<String>('swap_toggle_btn'),
                     onTap: _isSubmitting ? null : () => _swapDirection(wallets),
                     customBorder: const CircleBorder(),
-                    child: const Tooltip(
+                    child: Tooltip(
                       message: 'Swap Source & Destination',
-                      child: Icon(
-                        Icons.swap_vert_rounded,
-                        color: Colors.white,
-                        size: 22,
+                      child: AnimatedRotation(
+                        turns: _swapTurns,
+                        duration: AppMotion.durationFor(
+                          context,
+                          const Duration(milliseconds: 260),
+                        ),
+                        curve: AppMotion.decelerate,
+                        child: const Icon(
+                          Icons.swap_vert_rounded,
+                          color: Colors.white,
+                          size: 22,
+                        ),
                       ),
                     ),
                   ),
@@ -733,41 +791,51 @@ class _WalletSwapModuleState extends ConsumerState<WalletSwapModule> {
             ],
           ),
 
-          if (inlineError != null) ...[
-            const SizedBox(height: 10),
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-              decoration: BoxDecoration(
-                color: isDark
-                    ? AppColors.coralNegative.withAlpha(32)
-                    : AppColors.coralSoft,
-                borderRadius: BorderRadius.circular(14),
-                border: Border.all(
-                  color: AppColors.coralNegative.withAlpha(90),
-                ),
-              ),
-              child: Row(
-                children: [
-                  const Icon(
-                    Icons.error_outline_rounded,
-                    size: 16,
-                    color: AppColors.coralNegative,
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Text(
-                      inlineError,
-                      style: AppTheme.textStyle(
-                        fontSize: 12.5,
-                        fontWeight: FontWeight.w700,
-                        color: deboColor,
+          SmoothSizeSwitcher(
+            child: inlineError == null
+                ? const SizedBox.shrink(
+                    key: ValueKey<String>('swap_no_error'),
+                  )
+                : Padding(
+                    key: ValueKey<String>('swap_error_$inlineError'),
+                    padding: const EdgeInsets.only(top: 10),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 8,
+                      ),
+                      decoration: BoxDecoration(
+                        color: isDark
+                            ? AppColors.coralNegative.withAlpha(32)
+                            : AppColors.coralSoft,
+                        borderRadius: BorderRadius.circular(14),
+                        border: Border.all(
+                          color: AppColors.coralNegative.withAlpha(90),
+                        ),
+                      ),
+                      child: Row(
+                        children: [
+                          const Icon(
+                            Icons.error_outline_rounded,
+                            size: 16,
+                            color: AppColors.coralNegative,
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              inlineError,
+                              style: AppTheme.textStyle(
+                                fontSize: 12.5,
+                                fontWeight: FontWeight.w700,
+                                color: deboColor,
+                              ),
+                            ),
+                          ),
+                        ],
                       ),
                     ),
                   ),
-                ],
-              ),
-            ),
-          ],
+          ),
 
           const SizedBox(height: 12),
 
@@ -785,6 +853,7 @@ class _WalletSwapModuleState extends ConsumerState<WalletSwapModule> {
                 Row(
                   children: [
                     Expanded(
+                      flex: 3,
                       child: TextField(
                         key: const ValueKey<String>('swap_fee_field'),
                         controller: _feeCtrl,
@@ -815,28 +884,41 @@ class _WalletSwapModuleState extends ConsumerState<WalletSwapModule> {
                       ),
                     ),
                     const SizedBox(width: 10),
-                    Column(
-                      crossAxisAlignment: CrossAxisAlignment.end,
-                      children: [
-                        Text(
-                          'Total Deducted',
-                          style: AppTheme.textStyle(
-                            fontSize: 11,
-                            fontWeight: FontWeight.w600,
-                            color: theme.colorScheme.onSurfaceVariant,
+                    Flexible(
+                      flex: 2,
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.end,
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(
+                            'Total Deducted',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: AppTheme.textStyle(
+                              fontSize: 11,
+                              fontWeight: FontWeight.w600,
+                              color: theme.colorScheme.onSurfaceVariant,
+                            ),
                           ),
-                        ),
-                        const SizedBox(height: 2),
-                        Text(
-                          Money.format(totalDeductPaisa),
-                          style: AppTheme.textStyle(
-                            fontSize: 14.5,
-                            fontWeight: FontWeight.w800,
-                            color: isOverdraft ? deboColor : theme.colorScheme.onSurface,
-                            fontFeatures: AppColors.tabularFigures,
+                          const SizedBox(height: 2),
+                          FittedBox(
+                            fit: BoxFit.scaleDown,
+                            alignment: Alignment.centerRight,
+                            child: AnimatedPaisaText(
+                              paisa: totalDeductPaisa,
+                              maxLines: 1,
+                              style: AppTheme.textStyle(
+                                fontSize: 14.5,
+                                fontWeight: FontWeight.w800,
+                                color: isOverdraft
+                                    ? deboColor
+                                    : theme.colorScheme.onSurface,
+                                fontFeatures: AppColors.tabularFigures,
+                              ),
+                            ),
                           ),
-                        ),
-                      ],
+                        ],
+                      ),
                     ),
                   ],
                 ),
@@ -967,9 +1049,18 @@ class _WalletSwapModuleState extends ConsumerState<WalletSwapModule> {
       }
     } catch (e) {
       if (mounted) {
+        final msg = switch (e) {
+          ArgumentError(:final message)
+              when message is String &&
+                  message.trim().isNotEmpty &&
+                  !message.toLowerCase().contains('http') &&
+                  !message.toLowerCase().contains('neon') =>
+            message.trim(),
+          _ => 'Transfer failed. Please try again.',
+        };
         AppToast.show(
           context,
-          message: 'Transfer failed: $e',
+          message: msg,
           isError: true,
         );
       }
@@ -1016,7 +1107,9 @@ class _WalletSelectorPill extends StatelessWidget {
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Container(
+              AnimatedContainer(
+                duration: AppMotion.durationFor(context, AppMotion.snappy),
+                curve: AppMotion.decelerate,
                 width: 8,
                 height: 8,
                 decoration: BoxDecoration(
@@ -1026,14 +1119,18 @@ class _WalletSelectorPill extends StatelessWidget {
               ),
               const SizedBox(width: 6),
               Flexible(
-                child: Text(
-                  wallet.name,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: AppTheme.textStyle(
-                    fontSize: 13,
-                    fontWeight: FontWeight.w700,
-                    color: theme.colorScheme.onSurface,
+                child: SingleChildFade(
+                  duration: AppMotion.snappy,
+                  child: Text(
+                    wallet.name,
+                    key: ValueKey<String>(wallet.id),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: AppTheme.textStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w700,
+                      color: theme.colorScheme.onSurface,
+                    ),
                   ),
                 ),
               ),
@@ -1071,12 +1168,14 @@ class _SlideOrTapConfirmPill extends StatefulWidget {
 
 class _SlideOrTapConfirmPillState extends State<_SlideOrTapConfirmPill> {
   double _dragOffsetPx = 0;
+  bool _isDragging = false;
 
   @override
   void didUpdateWidget(covariant _SlideOrTapConfirmPill oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (!widget.enabled || (!widget.isSubmitting && oldWidget.isSubmitting)) {
       _dragOffsetPx = 0;
+      _isDragging = false;
     }
   }
 
@@ -1105,13 +1204,17 @@ class _SlideOrTapConfirmPillState extends State<_SlideOrTapConfirmPill> {
           onHorizontalDragUpdate: (details) {
             if (!widget.enabled || widget.isSubmitting) return;
             setState(() {
+              _isDragging = true;
               _dragOffsetPx = (_dragOffsetPx + details.delta.dx)
                   .clamp(0.0, maxTravel);
             });
           },
           onHorizontalDragEnd: (details) {
             if (!widget.enabled || widget.isSubmitting) {
-              setState(() => _dragOffsetPx = 0);
+              setState(() {
+                _isDragging = false;
+                _dragOffsetPx = 0;
+              });
               widget.onConfirm();
               return;
             }
@@ -1122,17 +1225,37 @@ class _SlideOrTapConfirmPillState extends State<_SlideOrTapConfirmPill> {
                 currentOffset >= 150 ||
                 (velocity > 450 && progress >= 0.25);
             if (confirmed) {
-              setState(() => _dragOffsetPx = maxTravel);
+              setState(() {
+                _isDragging = false;
+                _dragOffsetPx = maxTravel;
+              });
               widget.onConfirm();
+              WidgetsBinding.instance.addPostFrameCallback((_) {
+                if (mounted && !widget.isSubmitting && _dragOffsetPx != 0) {
+                  setState(() {
+                    _isDragging = false;
+                    _dragOffsetPx = 0;
+                  });
+                }
+              });
             } else {
-              setState(() => _dragOffsetPx = 0);
+              setState(() {
+                _isDragging = false;
+                _dragOffsetPx = 0;
+              });
             }
           },
           onHorizontalDragCancel: () {
-            if (mounted) setState(() => _dragOffsetPx = 0);
+            if (mounted) {
+              setState(() {
+                _isDragging = false;
+                _dragOffsetPx = 0;
+              });
+            }
           },
           child: AnimatedContainer(
-            duration: const Duration(milliseconds: 160),
+            duration: AppMotion.durationFor(context, AppMotion.snappy),
+            curve: AppMotion.decelerate,
             height: pillHeight,
             decoration: BoxDecoration(
               color: trackColor,
@@ -1156,7 +1279,14 @@ class _SlideOrTapConfirmPillState extends State<_SlideOrTapConfirmPill> {
                     ),
                   ),
                 ),
-                Positioned(
+                AnimatedPositioned(
+                  duration: _isDragging
+                      ? Duration.zero
+                      : AppMotion.durationFor(
+                          context,
+                          const Duration(milliseconds: 200),
+                        ),
+                  curve: AppMotion.decelerate,
                   left: thumbLeft,
                   top: pad,
                   child: Container(

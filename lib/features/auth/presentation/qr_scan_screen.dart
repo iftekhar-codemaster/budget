@@ -9,6 +9,8 @@ import 'package:go_router/go_router.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
 
 import '../../../core/theme/app_colors.dart';
+import '../../../core/theme/app_motion.dart';
+import '../../../core/widgets/animated_primitives.dart';
 import '../../../core/widgets/app_toast.dart';
 import '../../../data/mock/hostel_seed_data.dart';
 import '../../../data/providers/repository_providers.dart';
@@ -222,8 +224,19 @@ class _QrScanScreenState extends ConsumerState<QrScanScreen> {
       }
     } catch (e) {
       if (mounted) {
+        final friendly = switch (e) {
+          ArgumentError(:final message)
+              when message is String &&
+                  message.trim().isNotEmpty &&
+                  !message.toLowerCase().contains('http') &&
+                  !message.toLowerCase().contains('neon') &&
+                  !message.toLowerCase().contains('postgres') &&
+                  !message.toLowerCase().contains('exception') =>
+            message.trim(),
+          _ => 'Could not link roommate. Please try again.',
+        };
         setState(() {
-          _statusMessage = 'Could not link roommate: $e';
+          _statusMessage = friendly;
           _isError = true;
         });
       }
@@ -286,22 +299,33 @@ class _QrScanScreenState extends ConsumerState<QrScanScreen> {
                                     controller: _scannerController,
                                     onDetect: _onBarcodeCapture,
                                     errorBuilder: (context, error) {
-                                      return _CameraFallbackView(
+                                      return const _CameraFallbackView(
                                         message:
-                                            'Camera unavailable (${error.errorCode.name}). Use manual Hostel Code below.',
+                                            'Camera unavailable. Check camera permission or enter the 6-char code below.',
                                       );
                                     },
                                   ),
                                   IgnorePointer(
                                     child: Center(
-                                      child: Container(
+                                      child: AnimatedContainer(
+                                        duration: AppMotion.durationFor(
+                                          context,
+                                          AppMotion.state,
+                                        ),
+                                        curve: AppMotion.decelerate,
                                         width: 180,
                                         height: 180,
                                         decoration: BoxDecoration(
                                           borderRadius:
                                               BorderRadius.circular(24),
                                           border: Border.all(
-                                            color: accentColor,
+                                            color: _hasLinked
+                                                ? AppColors.paboFor(brightness)
+                                                : (_isError
+                                                    ? AppColors.deboFor(
+                                                        brightness,
+                                                      )
+                                                    : accentColor),
                                             width: 2.5,
                                           ),
                                         ),
@@ -314,7 +338,7 @@ class _QrScanScreenState extends ConsumerState<QrScanScreen> {
                       Padding(
                         padding: const EdgeInsets.all(14),
                         child: Text(
-                          'Point your camera at a roommate\'s HisabMate QR in Hostel ID & Settings to establish a 1-on-1 synced khata.',
+                          'Point your camera at a roommate\'s HisabMate QR in Profile & Settings to establish a 1-on-1 synced khata.',
                           style: theme.textTheme.bodySmall?.copyWith(
                             color: colorScheme.onSurfaceVariant,
                           ),
@@ -380,26 +404,36 @@ class _QrScanScreenState extends ConsumerState<QrScanScreen> {
                             ),
                           ),
                         ),
-                        if (_statusMessage != null) ...[
-                          const SizedBox(height: 12),
-                          Container(
-                            padding: const EdgeInsets.all(12),
-                            decoration: BoxDecoration(
-                              color: statusColor.withAlpha(24),
-                              borderRadius: BorderRadius.circular(16),
-                              border: Border.all(
-                                color: statusColor.withAlpha(80),
-                              ),
-                            ),
-                            child: Text(
-                              _statusMessage!,
-                              style: TextStyle(
-                                color: statusColor,
-                                fontWeight: FontWeight.w600,
-                              ),
-                            ),
-                          ),
-                        ],
+                        SmoothSizeSwitcher(
+                          child: _statusMessage == null
+                              ? const SizedBox.shrink(
+                                  key: ValueKey<String>('qr_status_empty'),
+                                )
+                              : Padding(
+                                  key: ValueKey<String>(
+                                    'qr_status_${_isError}_${_statusMessage!}',
+                                  ),
+                                  padding: const EdgeInsets.only(top: 12),
+                                  child: Container(
+                                    width: double.infinity,
+                                    padding: const EdgeInsets.all(12),
+                                    decoration: BoxDecoration(
+                                      color: statusColor.withAlpha(24),
+                                      borderRadius: BorderRadius.circular(16),
+                                      border: Border.all(
+                                        color: statusColor.withAlpha(80),
+                                      ),
+                                    ),
+                                    child: Text(
+                                      _statusMessage!,
+                                      style: TextStyle(
+                                        color: statusColor,
+                                        fontWeight: FontWeight.w600,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                        ),
                       ],
                     ),
                   ),

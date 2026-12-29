@@ -4,8 +4,10 @@ import 'package:go_router/go_router.dart';
 
 import '../../../core/notifications/reminder_service.dart';
 import '../../../core/theme/app_colors.dart';
+import '../../../core/theme/app_motion.dart';
 import '../../../core/utils/id_generator.dart';
 import '../../../core/utils/money.dart';
+import '../../../core/widgets/animated_primitives.dart';
 import '../../../core/widgets/app_toast.dart';
 import '../../../data/mock/hostel_seed_data.dart';
 import '../../../data/providers/repository_providers.dart';
@@ -53,6 +55,7 @@ class _SetupWizardScreenState extends ConsumerState<SetupWizardScreen> {
 
   final _budgetLimitCtrl = TextEditingController();
 
+  int _previousStep = 0;
   int _currentStep = 0;
   String _defaultWalletId = 'wallet_cash';
   bool _includeCustomWallet = false;
@@ -146,6 +149,7 @@ class _SetupWizardScreenState extends ConsumerState<SetupWizardScreen> {
     if (_currentStep > 0) {
       setState(() {
         _errorMessage = null;
+        _previousStep = _currentStep;
         _currentStep -= 1;
       });
       return;
@@ -160,19 +164,28 @@ class _SetupWizardScreenState extends ConsumerState<SetupWizardScreen> {
 
     if (_currentStep == 0) {
       if (!(_step1FormKey.currentState?.validate() ?? false)) return;
-      setState(() => _currentStep = 1);
+      setState(() {
+        _previousStep = _currentStep;
+        _currentStep = 1;
+      });
       return;
     }
 
     if (_currentStep == 1) {
       if (!(_step2FormKey.currentState?.validate() ?? false)) return;
-      setState(() => _currentStep = 2);
+      setState(() {
+        _previousStep = _currentStep;
+        _currentStep = 2;
+      });
       return;
     }
 
     if (_currentStep == 2) {
       if (!(_step3FormKey.currentState?.validate() ?? false)) return;
-      setState(() => _currentStep = 3);
+      setState(() {
+        _previousStep = _currentStep;
+        _currentStep = 3;
+      });
       return;
     }
   }
@@ -203,6 +216,7 @@ class _SetupWizardScreenState extends ConsumerState<SetupWizardScreen> {
 
     if (cashPaisa == null || bkashPaisa == null || nagadPaisa == null) {
       setState(() {
+        _previousStep = _currentStep;
         _currentStep = 1;
         _errorMessage = 'Please enter valid non-negative wallet balances.';
       });
@@ -210,6 +224,7 @@ class _SetupWizardScreenState extends ConsumerState<SetupWizardScreen> {
     }
     if (budgetPaisa == null) {
       setState(() {
+        _previousStep = _currentStep;
         _currentStep = 2;
         _errorMessage = 'Please enter a monthly budget greater than ৳0.';
       });
@@ -349,7 +364,16 @@ class _SetupWizardScreenState extends ConsumerState<SetupWizardScreen> {
     } catch (err) {
       if (!mounted) return;
       setState(() {
-        _errorMessage = err.toString().replaceFirst('Exception: ', '');
+        _errorMessage = switch (err) {
+          ArgumentError(:final message)
+              when message is String &&
+                  message.trim().isNotEmpty &&
+                  !message.toLowerCase().contains('http') &&
+                  !message.toLowerCase().contains('neon') &&
+                  !message.toLowerCase().contains('postgres') =>
+            message.trim(),
+          _ => 'Could not finish setup. Please try again.',
+        };
       });
     } finally {
       if (mounted) {
@@ -419,12 +443,16 @@ class _SetupWizardScreenState extends ConsumerState<SetupWizardScreen> {
                     color: AppColors.indigoStart.withValues(alpha: 0.12),
                     borderRadius: BorderRadius.circular(999),
                   ),
-                  child: Text(
-                    'Step ${_currentStep + 1} of $_totalSteps',
-                    style: const TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w700,
-                      color: AppColors.indigoStart,
+                  child: SingleChildFade(
+                    duration: AppMotion.snappy,
+                    child: Text(
+                      'Step ${_currentStep + 1} of $_totalSteps',
+                      key: ValueKey<int>(_currentStep),
+                      style: const TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w700,
+                        color: AppColors.indigoStart,
+                      ),
                     ),
                   ),
                 ),
@@ -451,34 +479,42 @@ class _SetupWizardScreenState extends ConsumerState<SetupWizardScreen> {
                       isDark: isDark,
                     ),
                   ),
-                  if (_errorMessage != null)
-                    Padding(
-                      padding: EdgeInsets.symmetric(
-                        horizontal: isCompact ? 12 : 20,
-                        vertical: 4,
-                      ),
-                      child: Container(
-                        width: double.infinity,
-                        padding: const EdgeInsets.all(12),
-                        decoration: BoxDecoration(
-                          color:
-                              AppColors.coralNegative.withValues(alpha: 0.12),
-                          borderRadius: BorderRadius.circular(14),
-                          border: Border.all(
-                            color:
-                                AppColors.coralNegative.withValues(alpha: 0.35),
+                  SmoothSizeSwitcher(
+                    child: _errorMessage == null
+                        ? const SizedBox.shrink(
+                            key: ValueKey<String>('wizard_no_error'),
+                          )
+                        : Padding(
+                            key: ValueKey<String>(
+                              'wizard_error_${_errorMessage!}',
+                            ),
+                            padding: EdgeInsets.symmetric(
+                              horizontal: isCompact ? 12 : 20,
+                              vertical: 4,
+                            ),
+                            child: Container(
+                              width: double.infinity,
+                              padding: const EdgeInsets.all(12),
+                              decoration: BoxDecoration(
+                                color: AppColors.coralNegative
+                                    .withValues(alpha: 0.12),
+                                borderRadius: BorderRadius.circular(14),
+                                border: Border.all(
+                                  color: AppColors.coralNegative
+                                      .withValues(alpha: 0.35),
+                                ),
+                              ),
+                              child: Text(
+                                _errorMessage!,
+                                style: const TextStyle(
+                                  color: AppColors.coralNegative,
+                                  fontWeight: FontWeight.w600,
+                                  fontSize: 13,
+                                ),
+                              ),
+                            ),
                           ),
-                        ),
-                        child: Text(
-                          _errorMessage!,
-                          style: const TextStyle(
-                            color: AppColors.coralNegative,
-                            fontWeight: FontWeight.w600,
-                            fontSize: 13,
-                          ),
-                        ),
-                      ),
-                    ),
+                  ),
                   Expanded(
                     child: SingleChildScrollView(
                       padding: EdgeInsets.fromLTRB(
@@ -487,12 +523,26 @@ class _SetupWizardScreenState extends ConsumerState<SetupWizardScreen> {
                         isCompact ? 12 : 20,
                         28,
                       ),
-                      child: switch (_currentStep) {
-                        0 => _buildStep1Profile(effectiveUser, theme, isDark),
-                        1 => _buildStep2Wallets(theme, isDark),
-                        2 => _buildStep3Budget(context, theme, isDark),
-                        _ => _buildStep4Summary(effectiveUser, theme, isDark),
-                      },
+                      child: DirectionalStepSwitcher(
+                        isForward: _currentStep > _previousStep,
+                        child: KeyedSubtree(
+                          key: ValueKey<int>(_currentStep),
+                          child: switch (_currentStep) {
+                            0 => _buildStep1Profile(
+                                effectiveUser,
+                                theme,
+                                isDark,
+                              ),
+                            1 => _buildStep2Wallets(theme, isDark),
+                            2 => _buildStep3Budget(context, theme, isDark),
+                            _ => _buildStep4Summary(
+                                effectiveUser,
+                                theme,
+                                isDark,
+                              ),
+                          },
+                        ),
+                      ),
                     ),
                   ),
                   _buildBottomActionBar(
@@ -1082,13 +1132,21 @@ class _SetupWizardScreenState extends ConsumerState<SetupWizardScreen> {
       ),
       child: Row(
         children: [
-          if (_currentStep > 0) ...[
-            OutlinedButton(
-              onPressed: _isSaving ? null : _handleBack,
-              child: const Text('Back'),
-            ),
-            const SizedBox(width: 12),
-          ],
+          SmoothSizeSwitcher(
+            alignment: Alignment.centerLeft,
+            child: _currentStep > 0
+                ? Padding(
+                    key: const ValueKey<String>('wizard_back_visible'),
+                    padding: const EdgeInsets.only(right: 12),
+                    child: OutlinedButton(
+                      onPressed: _isSaving ? null : _handleBack,
+                      child: const Text('Back'),
+                    ),
+                  )
+                : const SizedBox.shrink(
+                    key: ValueKey<String>('wizard_back_hidden'),
+                  ),
+          ),
           Expanded(
             child: FilledButton(
               onPressed: _isSaving
@@ -1104,16 +1162,25 @@ class _SetupWizardScreenState extends ConsumerState<SetupWizardScreen> {
                         _handleContinue();
                       }
                     },
-              child: _isSaving
-                  ? const SizedBox(
-                      width: 20,
-                      height: 20,
-                      child: CircularProgressIndicator(
-                        strokeWidth: 2.4,
-                        color: Colors.white,
+              child: SingleChildFade(
+                duration: AppMotion.snappy,
+                child: _isSaving
+                    ? const SizedBox(
+                        key: ValueKey<String>('wizard_cta_saving'),
+                        width: 20,
+                        height: 20,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2.4,
+                          color: Colors.white,
+                        ),
+                      )
+                    : Text(
+                        isLastStep ? 'Start Tracking' : 'Continue',
+                        key: ValueKey<String>(
+                          isLastStep ? 'wizard_cta_submit' : 'wizard_cta_next',
+                        ),
                       ),
-                    )
-                  : Text(isLastStep ? 'Start Tracking' : 'Continue'),
+              ),
             ),
           ),
         ],
@@ -1155,7 +1222,8 @@ class _StepProgressHeader extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 AnimatedContainer(
-                  duration: const Duration(milliseconds: 220),
+                  duration: AppMotion.durationFor(context, AppMotion.state),
+                  curve: AppMotion.decelerate,
                   height: 6,
                   decoration: BoxDecoration(
                     color: (isCompleted || isActive)
@@ -1165,15 +1233,19 @@ class _StepProgressHeader extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(height: 5),
-                Text(
-                  _labels[idx],
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  textAlign: TextAlign.center,
+                AnimatedDefaultTextStyle(
+                  duration: AppMotion.durationFor(context, AppMotion.state),
+                  curve: AppMotion.decelerate,
                   style: TextStyle(
                     fontSize: isCompact ? 10 : 11,
                     fontWeight: isActive ? FontWeight.w800 : FontWeight.w600,
                     color: isActive ? activeColor : secondaryColor,
+                  ),
+                  child: Text(
+                    _labels[idx],
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    textAlign: TextAlign.center,
                   ),
                 ),
               ],

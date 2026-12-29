@@ -3,8 +3,10 @@ import 'dart:math' as math;
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../core/theme/app_colors.dart';
+import '../../../../core/theme/app_motion.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/utils/money.dart';
+import '../../../../core/widgets/animated_primitives.dart';
 import '../../../../domain/models/budget_plan.dart';
 import '../../../../domain/models/wallet_transaction.dart';
 
@@ -201,7 +203,24 @@ class _WeeklyCapsuleBarChartState extends State<WeeklyCapsuleBarChart> {
               ),
               const SizedBox(width: 8),
               AnimatedSwitcher(
-                duration: const Duration(milliseconds: 180),
+                duration: AppMotion.durationFor(context, AppMotion.snappy),
+                switchInCurve: AppMotion.decelerate,
+                switchOutCurve: AppMotion.exit,
+                transitionBuilder: (child, animation) {
+                  if (!AppMotion.spatialEnabled(context)) {
+                    return FadeTransition(opacity: animation, child: child);
+                  }
+                  return FadeTransition(
+                    opacity: animation,
+                    child: SlideTransition(
+                      position: Tween<Offset>(
+                        begin: const Offset(0, 0.25),
+                        end: Offset.zero,
+                      ).animate(animation),
+                      child: child,
+                    ),
+                  );
+                },
                 child: Container(
                   key: ValueKey<String>(
                     'tooltip_${selected.date.toIso8601String()}_${selected.amountPaisa}',
@@ -311,70 +330,82 @@ class _CapsuleBarColumn extends StatelessWidget {
       button: true,
       selected: isSelected,
       label: '${bucket.dayLabel} ${Money.format(bucket.amountPaisa)}',
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(16),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 3, vertical: 2),
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.end,
-            children: [
-              SizedBox(
-                width: 26,
-                height: capsuleHeight,
-                child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    color: trackColor,
-                    borderRadius: BorderRadius.circular(999),
-                    border: isSelected
-                        ? Border.all(
-                            color: AppColors.apricot,
-                            width: 1.5,
-                          )
-                        : null,
-                  ),
-                  child: Align(
-                    alignment: Alignment.bottomCenter,
-                    child: AnimatedContainer(
-                      duration: const Duration(milliseconds: 220),
-                      curve: Curves.easeOutCubic,
-                      width: 26,
-                      height: fillRatio > 0
-                          ? capsuleHeight * fillRatio
-                          : (isSelected ? 12 : 0),
-                      decoration: BoxDecoration(
-                        color: fillRatio > 0
-                            ? activeBarColor
-                            : (isSelected
-                                ? AppColors.apricot.withAlpha(180)
-                                : Colors.transparent),
-                        borderRadius: BorderRadius.circular(999),
+      child: PressScale(
+        scale: 0.95,
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(16),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 3, vertical: 2),
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.end,
+              children: [
+                SizedBox(
+                  width: 26,
+                  height: capsuleHeight,
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      color: trackColor,
+                      borderRadius: BorderRadius.circular(999),
+                      border: isSelected
+                          ? Border.all(
+                              color: AppColors.apricot,
+                              width: 1.5,
+                            )
+                          : null,
+                    ),
+                    child: Align(
+                      alignment: Alignment.bottomCenter,
+                      child: AnimatedContainer(
+                        duration: AppMotion.durationFor(
+                          context,
+                          AppMotion.state,
+                        ),
+                        curve: AppMotion.decelerate,
+                        width: 26,
+                        height: fillRatio > 0
+                            ? capsuleHeight * fillRatio
+                            : (isSelected ? 12 : 0),
+                        decoration: BoxDecoration(
+                          color: fillRatio > 0
+                              ? activeBarColor
+                              : (isSelected
+                                  ? AppColors.apricot.withAlpha(180)
+                                  : Colors.transparent),
+                          borderRadius: BorderRadius.circular(999),
+                        ),
                       ),
                     ),
                   ),
                 ),
-              ),
-              const SizedBox(height: 8),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
-                decoration: BoxDecoration(
-                  color: isSelected
-                      ? (isDark ? AppColors.apricot : AppColors.obsidian)
-                      : Colors.transparent,
-                  borderRadius: BorderRadius.circular(999),
-                ),
-                child: Text(
-                  bucket.shortLetter,
-                  style: AppTheme.textStyle(
-                    fontSize: 11.5,
-                    fontWeight: isSelected ? FontWeight.w800 : FontWeight.w600,
+                const SizedBox(height: 8),
+                AnimatedContainer(
+                  duration: AppMotion.durationFor(context, AppMotion.snappy),
+                  curve: AppMotion.decelerate,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 7,
+                    vertical: 2,
+                  ),
+                  decoration: BoxDecoration(
                     color: isSelected
-                        ? (isDark ? AppColors.obsidian : Colors.white)
-                        : theme.colorScheme.onSurfaceVariant,
+                        ? (isDark ? AppColors.apricot : AppColors.obsidian)
+                        : Colors.transparent,
+                    borderRadius: BorderRadius.circular(999),
+                  ),
+                  child: Text(
+                    bucket.shortLetter,
+                    style: AppTheme.textStyle(
+                      fontSize: 11.5,
+                      fontWeight:
+                          isSelected ? FontWeight.w800 : FontWeight.w600,
+                      color: isSelected
+                          ? (isDark ? AppColors.obsidian : Colors.white)
+                          : theme.colorScheme.onSurfaceVariant,
+                    ),
                   ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),

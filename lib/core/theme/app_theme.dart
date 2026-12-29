@@ -15,6 +15,19 @@ class AppTheme {
     'sans-serif',
   ];
 
+  // Preserves native iOS/macOS swipe-back defaults from PageTransitionsTheme
+  // without referencing Material's deprecated CupertinoPageTransitionsBuilder.
+  static final PageTransitionsTheme _pageTransitionsTheme =
+      PageTransitionsTheme(
+    builders: <TargetPlatform, PageTransitionsBuilder>{
+      ...const PageTransitionsTheme().builders,
+      TargetPlatform.android: const PredictiveBackPageTransitionsBuilder(),
+      TargetPlatform.linux: const FadeForwardsPageTransitionsBuilder(),
+      TargetPlatform.windows: const FadeForwardsPageTransitionsBuilder(),
+      TargetPlatform.fuchsia: const FadeForwardsPageTransitionsBuilder(),
+    },
+  );
+
   static TextStyle textStyle({
     Color? color,
     double? fontSize,
@@ -165,6 +178,7 @@ class AppTheme {
       textTheme: lightTextTheme,
       colorScheme: colorScheme,
       scaffoldBackgroundColor: AppColors.lightCanvas,
+      pageTransitionsTheme: _pageTransitionsTheme,
       dividerTheme: const DividerThemeData(
         color: AppColors.lightHairlineBorder,
         thickness: 1,
@@ -390,6 +404,7 @@ class AppTheme {
       textTheme: darkTextTheme,
       colorScheme: colorScheme,
       scaffoldBackgroundColor: AppColors.darkBackground,
+      pageTransitionsTheme: _pageTransitionsTheme,
       dividerTheme: const DividerThemeData(
         color: AppColors.darkHairlineBorder,
         thickness: 1,

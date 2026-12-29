@@ -3,8 +3,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/constants/default_categories.dart';
 import '../../../core/theme/app_colors.dart';
+import '../../../core/theme/app_motion.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/utils/money.dart';
+import '../../../core/widgets/animated_primitives.dart';
 import '../../../core/widgets/app_toast.dart';
 import '../../../core/widgets/quick_log_sheet.dart';
 import '../../../data/providers/repository_providers.dart';
@@ -326,65 +328,87 @@ class _WalletsScreenState extends ConsumerState<WalletsScreen> {
                 ),
               ),
               const SizedBox(height: 12),
-              if (filteredTxs.isEmpty)
-                Container(
-                  decoration: BoxDecoration(
-                    color: cardSurface,
-                    borderRadius: BorderRadius.circular(24),
-                    border: Border.all(color: hairline),
-                    boxShadow: isDark ? null : AppColors.lightCardShadow,
-                  ),
-                  padding: const EdgeInsets.all(24),
-                  child: Column(
-                    children: [
-                      Icon(
-                        Icons.receipt_long_outlined,
-                        size: 32,
-                        color: theme.colorScheme.onSurfaceVariant,
-                      ),
-                      const SizedBox(height: 8),
-                      Text(
-                        'No matching wallet transactions',
-                        style: AppTheme.textStyle(
-                          fontSize: 14,
-                          fontWeight: FontWeight.w600,
-                          color: theme.colorScheme.onSurfaceVariant,
+              AnimatedSwitcher(
+                duration: AppMotion.durationFor(context, AppMotion.state),
+                switchInCurve: AppMotion.decelerate,
+                switchOutCurve: AppMotion.exit,
+                layoutBuilder: (currentChild, previousChildren) {
+                  return Stack(
+                    alignment: Alignment.topCenter,
+                    children: <Widget>[
+                      ...previousChildren,
+                      ?currentChild,
+                    ],
+                  );
+                },
+                child: filteredTxs.isEmpty
+                    ? Container(
+                        key: ValueKey<String>(
+                          'tx_empty_${_selectedWalletIdFilter ?? 'all'}_${_selectedTxGroup.name}',
+                        ),
+                        width: double.infinity,
+                        decoration: BoxDecoration(
+                          color: cardSurface,
+                          borderRadius: BorderRadius.circular(24),
+                          border: Border.all(color: hairline),
+                          boxShadow:
+                              isDark ? null : AppColors.lightCardShadow,
+                        ),
+                        padding: const EdgeInsets.all(24),
+                        child: Column(
+                          children: [
+                            Icon(
+                              Icons.receipt_long_outlined,
+                              size: 32,
+                              color: theme.colorScheme.onSurfaceVariant,
+                            ),
+                            const SizedBox(height: 8),
+                            Text(
+                              'No matching wallet transactions',
+                              style: AppTheme.textStyle(
+                                fontSize: 14,
+                                fontWeight: FontWeight.w600,
+                                color: theme.colorScheme.onSurfaceVariant,
+                              ),
+                            ),
+                          ],
+                        ),
+                      )
+                    : Container(
+                        key: ValueKey<String>(
+                          'tx_list_${_selectedWalletIdFilter ?? 'all'}_${_selectedTxGroup.name}',
+                        ),
+                        clipBehavior: Clip.antiAlias,
+                        decoration: BoxDecoration(
+                          color: cardSurface,
+                          borderRadius: BorderRadius.circular(24),
+                          border: Border.all(color: hairline),
+                          boxShadow:
+                              isDark ? null : AppColors.lightCardShadow,
+                        ),
+                        child: Column(
+                          children: [
+                            for (var i = 0;
+                                i < filteredTxs.take(25).length;
+                                i++) ...[
+                              if (i > 0)
+                                Divider(
+                                  height: 1,
+                                  thickness: 1,
+                                  indent: 16,
+                                  endIndent: 16,
+                                  color: hairline,
+                                ),
+                              _WalletTransactionTile(
+                                tx: filteredTxs[i],
+                                walletById: walletById,
+                                filteredWalletId: _selectedWalletIdFilter,
+                              ),
+                            ],
+                          ],
                         ),
                       ),
-                    ],
-                  ),
-                )
-              else
-                Container(
-                  clipBehavior: Clip.antiAlias,
-                  decoration: BoxDecoration(
-                    color: cardSurface,
-                    borderRadius: BorderRadius.circular(24),
-                    border: Border.all(color: hairline),
-                    boxShadow: isDark ? null : AppColors.lightCardShadow,
-                  ),
-                  child: Column(
-                    children: [
-                      for (var i = 0;
-                          i < filteredTxs.take(25).length;
-                          i++) ...[
-                        if (i > 0)
-                          Divider(
-                            height: 1,
-                            thickness: 1,
-                            indent: 16,
-                            endIndent: 16,
-                            color: hairline,
-                          ),
-                        _WalletTransactionTile(
-                          tx: filteredTxs[i],
-                          walletById: walletById,
-                          filteredWalletId: _selectedWalletIdFilter,
-                        ),
-                      ],
-                    ],
-                  ),
-                ),
+              ),
             ],
           ),
         ),
@@ -398,6 +422,7 @@ class _WalletsScreenState extends ConsumerState<WalletsScreen> {
       useRootNavigator: true,
       isScrollControlled: true,
       useSafeArea: true,
+      sheetAnimationStyle: AppMotion.sheetStyle(context),
       builder: (ctx) => const _CreateCustomWalletSheet(),
     );
   }
@@ -412,6 +437,7 @@ class _WalletsScreenState extends ConsumerState<WalletsScreen> {
       useRootNavigator: true,
       isScrollControlled: true,
       useSafeArea: true,
+      sheetAnimationStyle: AppMotion.sheetStyle(context),
       builder: (ctx) => _WalletExpenseSheet(
         wallets: wallets,
         initialWalletId: initialWalletId,
@@ -429,6 +455,7 @@ class _WalletsScreenState extends ConsumerState<WalletsScreen> {
       useRootNavigator: true,
       isScrollControlled: true,
       useSafeArea: true,
+      sheetAnimationStyle: AppMotion.sheetStyle(context),
       builder: (ctx) => _WalletIncomeSheet(
         wallets: wallets,
         initialWalletId: initialWalletId,
@@ -550,8 +577,8 @@ class _TotalBalanceBanner extends StatelessWidget {
                 FittedBox(
                   fit: BoxFit.scaleDown,
                   alignment: Alignment.centerLeft,
-                  child: Text(
-                    Money.format(totalAvailablePaisa),
+                  child: AnimatedPaisaText(
+                    paisa: totalAvailablePaisa,
                     style: AppTheme.textStyle(
                       color: Colors.white,
                       fontSize: 32,
@@ -939,7 +966,10 @@ class _CreateCustomWalletSheetState
       if (messenger != null) {
         AppToast.showWithMessenger(
           messenger,
-          message: 'Could not create wallet: $e',
+          message: _friendlyWalletError(
+            e,
+            fallback: 'Could not create wallet. Please try again.',
+          ),
           isError: true,
         );
       }
@@ -1117,7 +1147,10 @@ class _WalletExpenseSheetState extends ConsumerState<_WalletExpenseSheet> {
       if (messenger != null) {
         AppToast.showWithMessenger(
           messenger,
-          message: 'Could not save expense: $e',
+          message: _friendlyWalletError(
+            e,
+            fallback: 'Could not save expense. Please try again.',
+          ),
           isError: true,
         );
       }
@@ -1274,7 +1307,10 @@ class _WalletIncomeSheetState extends ConsumerState<_WalletIncomeSheet> {
       if (messenger != null) {
         AppToast.showWithMessenger(
           messenger,
-          message: 'Could not save allowance: $e',
+          message: _friendlyWalletError(
+            e,
+            fallback: 'Could not save allowance. Please try again.',
+          ),
           isError: true,
         );
       }
@@ -1284,4 +1320,16 @@ class _WalletIncomeSheetState extends ConsumerState<_WalletIncomeSheet> {
       }
     }
   }
+}
+
+String _friendlyWalletError(Object error, {required String fallback}) {
+  return switch (error) {
+    ArgumentError(:final message)
+        when message is String &&
+            message.trim().isNotEmpty &&
+            !message.toLowerCase().contains('http') &&
+            !message.toLowerCase().contains('neon') =>
+      message.trim(),
+    _ => fallback,
+  };
 }

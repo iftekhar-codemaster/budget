@@ -2,7 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_theme.dart';
-import '../../../../core/utils/money.dart';
+import '../../../../core/widgets/animated_primitives.dart';
 import '../../../../domain/models/wallet.dart';
 
 /// R1-styled wallet card (`#FFFFFF` / `darkCard` `24px` surface with hairline
@@ -125,8 +125,8 @@ class WalletBrandCard extends StatelessWidget {
                 child: FittedBox(
                   fit: BoxFit.scaleDown,
                   alignment: Alignment.centerRight,
-                  child: Text(
-                    Money.format(wallet.balancePaisa),
+                  child: AnimatedPaisaText(
+                    paisa: wallet.balancePaisa,
                     style: AppTheme.textStyle(
                       fontSize: 19,
                       fontWeight: FontWeight.w800,
@@ -146,66 +146,73 @@ class WalletBrandCard extends StatelessWidget {
             spacing: 8,
             runSpacing: 8,
             children: [
-              TextButton.icon(
-                onPressed: onAddExpense,
-                style: TextButton.styleFrom(
-                  backgroundColor: isDark
-                      ? surfaceContainer
-                      : AppColors.coralSoft.withAlpha(170),
-                  foregroundColor: deboColor,
-                  visualDensity: VisualDensity.compact,
-                  shape: const StadiumBorder(),
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 12,
-                    vertical: 8,
+              PressScale(
+                child: TextButton.icon(
+                  onPressed: onAddExpense,
+                  style: TextButton.styleFrom(
+                    backgroundColor: isDark
+                        ? surfaceContainer
+                        : AppColors.coralSoft.withAlpha(170),
+                    foregroundColor: deboColor,
+                    visualDensity: VisualDensity.compact,
+                    shape: const StadiumBorder(),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 8,
+                    ),
+                    textStyle: AppTheme.textStyle(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w700,
+                    ),
                   ),
-                  textStyle: AppTheme.textStyle(
-                    fontSize: 12.5,
-                    fontWeight: FontWeight.w700,
-                  ),
+                  icon: const Icon(Icons.remove_circle_outline, size: 15),
+                  label: const Text('+ Expense'),
                 ),
-                icon: const Icon(Icons.remove_circle_outline, size: 15),
-                label: const Text('+ Expense'),
               ),
-              TextButton.icon(
-                onPressed: onAddIncome,
-                style: TextButton.styleFrom(
-                  backgroundColor: AppColors.primaryContainerFor(brightness),
-                  foregroundColor: AppColors.onPrimaryContainerFor(brightness),
-                  visualDensity: VisualDensity.compact,
-                  shape: const StadiumBorder(),
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 12,
-                    vertical: 8,
+              PressScale(
+                child: TextButton.icon(
+                  onPressed: onAddIncome,
+                  style: TextButton.styleFrom(
+                    backgroundColor: AppColors.primaryContainerFor(brightness),
+                    foregroundColor:
+                        AppColors.onPrimaryContainerFor(brightness),
+                    visualDensity: VisualDensity.compact,
+                    shape: const StadiumBorder(),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 8,
+                    ),
+                    textStyle: AppTheme.textStyle(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w700,
+                    ),
                   ),
-                  textStyle: AppTheme.textStyle(
-                    fontSize: 12.5,
-                    fontWeight: FontWeight.w700,
-                  ),
+                  icon: const Icon(Icons.add_circle_outline, size: 15),
+                  label: const Text('+ Allowance'),
                 ),
-                icon: const Icon(Icons.add_circle_outline, size: 15),
-                label: const Text('+ Allowance'),
               ),
-              TextButton.icon(
-                onPressed: onTransfer,
-                style: TextButton.styleFrom(
-                  backgroundColor: isDark
-                      ? surfaceContainer
-                      : AppColors.mintSoft.withAlpha(180),
-                  foregroundColor: paboColor,
-                  visualDensity: VisualDensity.compact,
-                  shape: const StadiumBorder(),
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 12,
-                    vertical: 8,
+              PressScale(
+                child: TextButton.icon(
+                  onPressed: onTransfer,
+                  style: TextButton.styleFrom(
+                    backgroundColor: isDark
+                        ? surfaceContainer
+                        : AppColors.mintSoft.withAlpha(180),
+                    foregroundColor: paboColor,
+                    visualDensity: VisualDensity.compact,
+                    shape: const StadiumBorder(),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 8,
+                    ),
+                    textStyle: AppTheme.textStyle(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w700,
+                    ),
                   ),
-                  textStyle: AppTheme.textStyle(
-                    fontSize: 12.5,
-                    fontWeight: FontWeight.w700,
-                  ),
+                  icon: const Icon(Icons.swap_horiz_rounded, size: 15),
+                  label: const Text('Transfer'),
                 ),
-                icon: const Icon(Icons.swap_horiz_rounded, size: 15),
-                label: const Text('Transfer'),
               ),
             ],
           ),

@@ -175,8 +175,14 @@ void main() {
         await scrollUntilFound(tester, find.textContaining('Budget'));
         expect(find.textContaining('Budget'), findsWidgets);
 
-        await scrollUntilFound(tester, find.textContaining('Setup Wizard'));
-        expect(find.textContaining('Setup Wizard'), findsWidgets);
+        await scrollUntilFound(
+          tester,
+          find.textContaining('Update Wallet & Budget Setup'),
+        );
+        expect(
+          find.textContaining('Update Wallet & Budget Setup'),
+          findsWidgets,
+        );
 
         // Stale Firebase Spark copy must be removed in M3.
         expect(find.textContaining('Firebase Spark'), findsNothing);
@@ -1151,7 +1157,7 @@ void main() {
     );
 
     testWidgets(
-      'T1.F4: AuthScreen displays Neon production branding without stale Firebase Spark copy',
+      'T1.F4: AuthScreen shows clean consumer copy without internal backend or legacy Firebase branding',
       (WidgetTester tester) async {
         final store = InMemoryHostelStore();
         await store.signOut();
@@ -1169,7 +1175,7 @@ void main() {
         }
         expect(find.textContaining('Firebase Spark'), findsNothing);
         expect(find.textContaining('Spark Sync'), findsNothing);
-        expect(find.textContaining('Neon'), findsWidgets);
+        expect(find.textContaining('Neon'), findsNothing);
       },
     );
 

@@ -292,7 +292,7 @@ class NeonSyncStore
         _syncStatus.copyWith(
           state: SyncState.offlinePending,
           pendingMutations: _pendingQueue.length,
-          errorMessage: e.toString(),
+          errorMessage: 'Connection unavailable — changes are saved on this device.',
         ),
       );
     }

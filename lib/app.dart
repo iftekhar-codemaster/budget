@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'core/notifications/reminder_service.dart';
 import 'core/router/app_router.dart';
+import 'core/theme/app_motion.dart';
 import 'core/theme/app_theme.dart';
 import 'data/providers/repository_providers.dart';
 import 'domain/models/app_user.dart';
@@ -29,12 +30,25 @@ class HisabMateApp extends ConsumerWidget {
       theme: AppTheme.light,
       darkTheme: AppTheme.dark,
       themeMode: themeMode,
+      themeAnimationStyle: AppMotion.themeStyle(context),
       routerConfig: router,
       builder: (context, child) {
-        if (showBootstrapSplash) {
-          return const SplashLoadingScreen();
-        }
-        return child ?? const SizedBox.shrink();
+        final content = showBootstrapSplash
+            ? const KeyedSubtree(
+                key: ValueKey<String>('bootstrap_splash'),
+                child: SplashLoadingScreen(),
+              )
+            : KeyedSubtree(
+                key: const ValueKey<String>('app_content'),
+                child: child ?? const SizedBox.shrink(),
+              );
+
+        return AnimatedSwitcher(
+          duration: AppMotion.durationFor(context, AppMotion.state),
+          switchInCurve: AppMotion.decelerate,
+          switchOutCurve: AppMotion.exit,
+          child: content,
+        );
       },
     );
   }

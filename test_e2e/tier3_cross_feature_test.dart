@@ -126,18 +126,18 @@ void main() {
         );
 
         await tapNavTab(tester, kNavProfileKey);
-        await scrollUntilFound(tester, find.textContaining('Default Wallet'));
+        final defaultWalletTile = find.byKey(
+          const ValueKey<String>('profile_default_wallet_tile'),
+        );
+        await scrollAndTap(tester, defaultWalletTile);
 
-        // Select bKash as default wallet inside Profile Settings Hub.
-        final bkashOption = find.textContaining('bKash');
-        expect(bkashOption, findsWidgets);
-        await scrollAndTap(tester, bkashOption.first);
-        // If Default Wallet uses a dropdown/sheet, tap bKash option in overlay too.
-        if (readCurrentUser(container)!.defaultWalletId != 'wallet_bkash') {
-          final overlayBkash = find.textContaining('bKash').last;
-          await tester.tap(overlayBkash);
-          await tester.pumpAndSettle();
-        }
+        // Select bKash as default wallet in the picker sheet.
+        final bkashOption = find.byKey(
+          const ValueKey<String>('default_wallet_wallet_bkash'),
+        );
+        expect(bkashOption, findsOneWidget);
+        await tester.tap(bkashOption);
+        await tester.pumpAndSettle();
         expect(readCurrentUser(container)!.defaultWalletId, 'wallet_bkash');
 
         // Return to Dashboard and open QuickLogSheet -> bKash must be pre-selected.
@@ -417,7 +417,10 @@ void main() {
         );
 
         await tapNavTab(tester, kNavProfileKey);
-        await scrollAndTap(tester, find.textContaining('Setup Wizard'));
+        await scrollAndTap(
+          tester,
+          find.textContaining('Update Wallet & Budget Setup'),
+        );
         expect(currentLocation(tester), contains('/setup'));
 
         // Step 1 -> Step 2 (update Cash to ৳2,000, bKash to ৳2,000, Nagad to ৳1,000).

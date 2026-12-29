@@ -728,7 +728,7 @@ class _SafePaceArtwork extends StatelessWidget {
                 ),
                 const SizedBox(width: 5),
                 Text(
-                  'Neon Cloud Sync',
+                  'Auto Cloud Sync',
                   style: AppTheme.textStyle(
                     fontSize: 10.5,
                     fontWeight: FontWeight.w700,

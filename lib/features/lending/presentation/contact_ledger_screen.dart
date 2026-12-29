@@ -7,9 +7,11 @@ import 'package:material_ui/material_ui.dart';
 import 'package:share_plus/share_plus.dart';
 
 import '../../../core/theme/app_colors.dart';
+import '../../../core/theme/app_motion.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/utils/money.dart';
 import '../../../core/utils/receipt_formatter.dart';
+import '../../../core/widgets/animated_primitives.dart';
 import '../../../core/widgets/app_toast.dart';
 import '../../../core/widgets/counterparty_resolution_card.dart';
 import '../../../core/widgets/quick_log_sheet.dart';
@@ -135,7 +137,9 @@ class ContactLedgerScreen extends ConsumerWidget {
             children: [
               Padding(
                 padding: const EdgeInsets.fromLTRB(16, 10, 16, 12),
-                child: Container(
+                child: AnimatedContainer(
+                  duration: AppMotion.durationFor(context, AppMotion.state),
+                  curve: AppMotion.decelerate,
                   padding: const EdgeInsets.all(18),
                   decoration: BoxDecoration(
                     color: isDark ? AppColors.darkCard : AppColors.lightSurface,
@@ -175,8 +179,8 @@ class ContactLedgerScreen extends ConsumerWidget {
                                 FittedBox(
                                   fit: BoxFit.scaleDown,
                                   alignment: Alignment.centerLeft,
-                                  child: Text(
-                                    Money.format(netPaisa.abs()),
+                                  child: AnimatedPaisaText(
+                                    paisa: netPaisa.abs(),
                                     style: AppTheme.textStyle(
                                       fontSize: 30,
                                       fontWeight: FontWeight.w800,
@@ -191,35 +195,47 @@ class ContactLedgerScreen extends ConsumerWidget {
                               ],
                             ),
                           ),
-                          if (netPaisa != 0) ...[
-                            const SizedBox(width: 12),
-                            FilledButton.icon(
-                              style: FilledButton.styleFrom(
-                                backgroundColor: isDark
-                                    ? AppColors.indigoStart
-                                    : AppColors.obsidian,
-                                foregroundColor: Colors.white,
-                                shape: const StadiumBorder(),
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 16,
-                                  vertical: 12,
-                                ),
-                              ),
-                              onPressed: () => _showSettleUpSheet(
-                                context: context,
-                                ref: ref,
-                                uid: uid,
-                                contact: contact,
-                                netPaisa: netPaisa,
-                                wallets: wallets,
-                              ),
-                              icon: const Icon(
-                                Icons.done_all_rounded,
-                                size: 18,
-                              ),
-                              label: const Text('Settle Up'),
-                            ),
-                          ],
+                          SmoothSizeSwitcher(
+                            alignment: Alignment.centerRight,
+                            child: netPaisa == 0
+                                ? const SizedBox.shrink(
+                                    key: ValueKey<String>('settle_up_hidden'),
+                                  )
+                                : Padding(
+                                    key: const ValueKey<String>(
+                                      'settle_up_visible',
+                                    ),
+                                    padding: const EdgeInsets.only(left: 12),
+                                    child: PressScale(
+                                      child: FilledButton.icon(
+                                        style: FilledButton.styleFrom(
+                                          backgroundColor: isDark
+                                              ? AppColors.indigoStart
+                                              : AppColors.obsidian,
+                                          foregroundColor: Colors.white,
+                                          shape: const StadiumBorder(),
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 16,
+                                            vertical: 12,
+                                          ),
+                                        ),
+                                        onPressed: () => _showSettleUpSheet(
+                                          context: context,
+                                          ref: ref,
+                                          uid: uid,
+                                          contact: contact,
+                                          netPaisa: netPaisa,
+                                          wallets: wallets,
+                                        ),
+                                        icon: const Icon(
+                                          Icons.done_all_rounded,
+                                          size: 18,
+                                        ),
+                                        label: const Text('Settle Up'),
+                                      ),
+                                    ),
+                                  ),
+                          ),
                         ],
                       ),
                       const SizedBox(height: 12),
@@ -271,25 +287,47 @@ class ContactLedgerScreen extends ConsumerWidget {
                           ),
                         ),
                       )
-                    : ListView.separated(
+                    : ListView.builder(
                         padding: const EdgeInsets.fromLTRB(16, 2, 16, 36),
-                        itemCount: entries.length + pendingForContact.length,
-                        separatorBuilder: (_, _) => const SizedBox(height: 10),
+                        itemCount: entries.length + 1,
                         itemBuilder: (context, index) {
-                          if (index < pendingForContact.length) {
-                            return CounterpartyResolutionCard(
-                              key: ValueKey(
-                                'contact_pending_${pendingForContact[index].id}',
-                              ),
-                              entry: pendingForContact[index],
-                              currentUid: uid,
-                              contact: contact,
-                              clearFloatingNav: false,
+                          if (index == 0) {
+                            return SmoothSizeSwitcher(
+                              child: pendingForContact.isEmpty
+                                  ? const SizedBox.shrink(
+                                      key: ValueKey<String>(
+                                        'contact_pending_empty',
+                                      ),
+                                    )
+                                  : Column(
+                                      key: ValueKey<String>(
+                                        'contact_pending_${pendingForContact.map((e) => e.id).join('_')}',
+                                      ),
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.stretch,
+                                      children: [
+                                        for (final pending
+                                            in pendingForContact)
+                                          Padding(
+                                            padding: const EdgeInsets.only(
+                                              bottom: 10,
+                                            ),
+                                            child: CounterpartyResolutionCard(
+                                              key: ValueKey(
+                                                'contact_pending_${pending.id}',
+                                              ),
+                                              entry: pending,
+                                              currentUid: uid,
+                                              contact: contact,
+                                              clearFloatingNav: false,
+                                            ),
+                                          ),
+                                      ],
+                                    ),
                             );
                           }
 
-                          final entry =
-                              entries[index - pendingForContact.length];
+                          final entry = entries[index - 1];
                           final delta = entry.signedDeltaForViewer(uid);
                           final isPositive = delta > 0;
                           final walletName = entry.creatorWalletId != null
@@ -306,6 +344,9 @@ class ContactLedgerScreen extends ConsumerWidget {
                                   : AppColors.coralSoft);
 
                           return Container(
+                            margin: EdgeInsets.only(
+                              bottom: index < entries.length ? 10 : 0,
+                            ),
                             decoration: BoxDecoration(
                               color: isDark
                                   ? AppColors.darkCard
@@ -553,41 +594,59 @@ class ContactLedgerScreen extends ConsumerWidget {
                                             ),
                                         ],
                                       ),
-                                      if (entry.isDisputed &&
-                                          entry.disputeReason != null &&
-                                          entry.disputeReason!
-                                              .trim()
-                                              .isNotEmpty) ...[
-                                        const SizedBox(height: 10),
-                                        Container(
-                                          width: double.infinity,
-                                          padding: const EdgeInsets.symmetric(
-                                            horizontal: 12,
-                                            vertical: 8,
-                                          ),
-                                          decoration: BoxDecoration(
-                                            color: isDark
-                                                ? AppColors.coralNegative
-                                                    .withAlpha(28)
-                                                : AppColors.coralSoft,
-                                            borderRadius: BorderRadius.circular(
-                                              14,
-                                            ),
-                                            border: Border.all(
-                                              color: AppColors.coralNegative
-                                                  .withAlpha(90),
-                                            ),
-                                          ),
-                                          child: Text(
-                                            'Dispute reason: ${entry.disputeReason!.trim()}',
-                                            style: AppTheme.textStyle(
-                                              fontSize: 12,
-                                              fontWeight: FontWeight.w600,
-                                              color: deboColor,
-                                            ),
-                                          ),
-                                        ),
-                                      ],
+                                      SmoothSizeSwitcher(
+                                        child: (entry.isDisputed &&
+                                                entry.disputeReason != null &&
+                                                entry.disputeReason!
+                                                    .trim()
+                                                    .isNotEmpty)
+                                            ? Padding(
+                                                key: ValueKey<String>(
+                                                  'dispute_banner_${entry.id}',
+                                                ),
+                                                padding: const EdgeInsets.only(
+                                                  top: 10,
+                                                ),
+                                                child: Container(
+                                                  width: double.infinity,
+                                                  padding: const EdgeInsets
+                                                      .symmetric(
+                                                    horizontal: 12,
+                                                    vertical: 8,
+                                                  ),
+                                                  decoration: BoxDecoration(
+                                                    color: isDark
+                                                        ? AppColors
+                                                            .coralNegative
+                                                            .withAlpha(28)
+                                                        : AppColors.coralSoft,
+                                                    borderRadius:
+                                                        BorderRadius.circular(
+                                                      14,
+                                                    ),
+                                                    border: Border.all(
+                                                      color: AppColors
+                                                          .coralNegative
+                                                          .withAlpha(90),
+                                                    ),
+                                                  ),
+                                                  child: Text(
+                                                    'Dispute reason: ${entry.disputeReason!.trim()}',
+                                                    style: AppTheme.textStyle(
+                                                      fontSize: 12,
+                                                      fontWeight:
+                                                          FontWeight.w600,
+                                                      color: deboColor,
+                                                    ),
+                                                  ),
+                                                ),
+                                              )
+                                            : SizedBox.shrink(
+                                                key: ValueKey<String>(
+                                                  'no_dispute_${entry.id}',
+                                                ),
+                                              ),
+                                      ),
                                     ],
                                   ),
                                 ),
@@ -613,6 +672,7 @@ class ContactLedgerScreen extends ConsumerWidget {
     showModalBottomSheet<void>(
       context: context,
       useRootNavigator: true,
+      sheetAnimationStyle: AppMotion.sheetStyle(context),
       builder: (sheetCtx) => SafeArea(
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -761,6 +821,7 @@ class ContactLedgerScreen extends ConsumerWidget {
       isScrollControlled: true,
       useSafeArea: true,
       showDragHandle: true,
+      sheetAnimationStyle: AppMotion.sheetStyle(context),
       constraints: const BoxConstraints(maxWidth: 560),
       builder: (sheetCtx) => _SettleUpSheet(
         uid: uid,
@@ -782,6 +843,7 @@ class ContactLedgerScreen extends ConsumerWidget {
       isScrollControlled: true,
       useSafeArea: true,
       showDragHandle: true,
+      sheetAnimationStyle: AppMotion.sheetStyle(context),
       constraints: const BoxConstraints(maxWidth: 560),
       builder: (sheetCtx) => _ReceiptPreviewSheet(
         receiptText: receiptText,
@@ -1032,9 +1094,18 @@ class _SettleUpSheetState extends ConsumerState<_SettleUpSheet> {
       }
     } catch (e) {
       if (messenger != null) {
+        final msg = switch (e) {
+          ArgumentError(:final message)
+              when message is String &&
+                  message.trim().isNotEmpty &&
+                  !message.toLowerCase().contains('http') &&
+                  !message.toLowerCase().contains('neon') =>
+            message.trim(),
+          _ => 'Could not settle entry. Please try again.',
+        };
         AppToast.showWithMessenger(
           messenger,
-          message: 'Could not settle entry: $e',
+          message: msg,
           isError: true,
           clearFloatingNav: false,
         );

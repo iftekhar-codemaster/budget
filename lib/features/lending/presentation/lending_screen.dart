@@ -3,8 +3,10 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/theme/app_colors.dart';
+import '../../../core/theme/app_motion.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/utils/money.dart';
+import '../../../core/widgets/animated_primitives.dart';
 import '../../../core/widgets/app_toast.dart';
 import '../../../core/widgets/counterparty_resolution_card.dart';
 import '../../../core/widgets/quick_log_sheet.dart';
@@ -181,70 +183,115 @@ class _LendingScreenState extends ConsumerState<LendingScreen> {
               const SizedBox(height: 14),
 
               // Pending 1-Tap Counterparty Wallet/Expense Prompts
-              for (final pending in debtSummary.pendingResolutionEntries)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 12),
-                  child: CounterpartyResolutionCard(
-                    key: ValueKey('pending_${pending.id}'),
-                    entry: pending,
-                    currentUid: uid,
-                    clearFloatingNav: true,
-                  ),
-                ),
+              SmoothSizeSwitcher(
+                child: debtSummary.pendingResolutionEntries.isEmpty
+                    ? const SizedBox.shrink(
+                        key: ValueKey<String>('khata_pending_empty'),
+                      )
+                    : Column(
+                        key: ValueKey<String>(
+                          'khata_pending_${debtSummary.pendingResolutionEntries.map((e) => e.id).join('_')}',
+                        ),
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          for (final pending
+                              in debtSummary.pendingResolutionEntries)
+                            Padding(
+                              padding: const EdgeInsets.only(bottom: 12),
+                              child: CounterpartyResolutionCard(
+                                key: ValueKey('pending_${pending.id}'),
+                                entry: pending,
+                                currentUid: uid,
+                                clearFloatingNav: true,
+                              ),
+                            ),
+                        ],
+                      ),
+              ),
 
               // 1-on-1 Roommate / Contact Cards
-              if (filteredContacts.isEmpty)
-                Container(
-                  padding: const EdgeInsets.all(24),
-                  decoration: BoxDecoration(
-                    color: isDark ? AppColors.darkCard : AppColors.lightSurface,
-                    borderRadius: BorderRadius.circular(24),
-                    border: Border.all(
-                      color: AppColors.hairlineFor(theme.brightness),
-                    ),
-                    boxShadow: isDark ? null : AppColors.lightCardShadow,
-                  ),
-                  child: Column(
-                    children: [
-                      Icon(
-                        Icons.people_outline_rounded,
-                        size: 36,
-                        color: theme.colorScheme.outline,
-                      ),
-                      const SizedBox(height: 8),
-                      Text(
-                        'No 1-on-1 contacts match this filter.',
-                        textAlign: TextAlign.center,
-                        style: AppTheme.textStyle(
-                          fontWeight: FontWeight.w600,
-                          fontSize: 14,
-                          color: theme.colorScheme.onSurface,
-                        ),
-                      ),
+              AnimatedSwitcher(
+                duration: AppMotion.durationFor(context, AppMotion.state),
+                switchInCurve: AppMotion.decelerate,
+                switchOutCurve: AppMotion.exit,
+                layoutBuilder: (currentChild, previousChildren) {
+                  return Stack(
+                    alignment: Alignment.topCenter,
+                    children: <Widget>[
+                      ...previousChildren,
+                      ?currentChild,
                     ],
-                  ),
-                )
-              else
-                Column(
-                  children: [
-                    for (var i = 0; i < filteredContacts.length; i++) ...[
-                      if (i > 0) const SizedBox(height: 10),
-                      _ContactSummaryCard(
-                        summary: filteredContacts[i],
-                        onTap: () => context.push(
-                          '/lending/contact/${filteredContacts[i].contact.id}',
+                  );
+                },
+                child: filteredContacts.isEmpty
+                    ? Container(
+                        key: ValueKey<String>(
+                          'khata_empty_${_activeFilter.name}_${_searchQuery.isNotEmpty}',
                         ),
-                        onTogglePin: () {
-                          ref.read(contactRepositoryProvider).togglePin(
-                                uid: uid,
-                                contactId: filteredContacts[i].contact.id,
-                                isPinned: !filteredContacts[i].contact.isPinned,
-                              );
-                        },
+                        width: double.infinity,
+                        padding: const EdgeInsets.all(24),
+                        decoration: BoxDecoration(
+                          color: isDark
+                              ? AppColors.darkCard
+                              : AppColors.lightSurface,
+                          borderRadius: BorderRadius.circular(24),
+                          border: Border.all(
+                            color: AppColors.hairlineFor(theme.brightness),
+                          ),
+                          boxShadow:
+                              isDark ? null : AppColors.lightCardShadow,
+                        ),
+                        child: Column(
+                          children: [
+                            Icon(
+                              Icons.people_outline_rounded,
+                              size: 36,
+                              color: theme.colorScheme.outline,
+                            ),
+                            const SizedBox(height: 8),
+                            Text(
+                              'No 1-on-1 contacts match this filter.',
+                              textAlign: TextAlign.center,
+                              style: AppTheme.textStyle(
+                                fontWeight: FontWeight.w600,
+                                fontSize: 14,
+                                color: theme.colorScheme.onSurface,
+                              ),
+                            ),
+                          ],
+                        ),
+                      )
+                    : Column(
+                        key: ValueKey<String>(
+                          'khata_list_${_activeFilter.name}_${_searchQuery.isNotEmpty}',
+                        ),
+                        children: [
+                          for (var i = 0;
+                              i < filteredContacts.length;
+                              i++) ...[
+                            if (i > 0) const SizedBox(height: 10),
+                            _ContactSummaryCard(
+                              summary: filteredContacts[i],
+                              onTap: () => context.push(
+                                '/lending/contact/${filteredContacts[i].contact.id}',
+                              ),
+                              onTogglePin: () {
+                                ref
+                                    .read(contactRepositoryProvider)
+                                    .togglePin(
+                                      uid: uid,
+                                      contactId:
+                                          filteredContacts[i].contact.id,
+                                      isPinned: !filteredContacts[i]
+                                          .contact
+                                          .isPinned,
+                                    );
+                              },
+                            ),
+                          ],
+                        ],
                       ),
-                    ],
-                  ],
-                ),
+              ),
             ],
           ),
         ),
@@ -409,9 +456,18 @@ class _LendingScreenState extends ConsumerState<LendingScreen> {
                               'No user found for that code — check the code or enter a name below to add as an offline contact.';
                         });
                       } catch (e) {
+                        final msg = switch (e) {
+                          ArgumentError(:final message)
+                              when message is String &&
+                                  message.trim().isNotEmpty &&
+                                  !message.toLowerCase().contains('http') &&
+                                  !message.toLowerCase().contains('neon') =>
+                            message.trim(),
+                          _ => 'Could not add contact. Please try again.',
+                        };
                         setDialogState(() {
                           isSaving = false;
-                          inlineError = 'Could not add contact: $e';
+                          inlineError = msg;
                         });
                       }
                     },
@@ -454,9 +510,6 @@ class _KhataSummarySection extends StatelessWidget {
         : AppColors.coralNegative.withAlpha(65);
     final deboFg = isDark ? AppColors.deboCoral : AppColors.coralNegative;
 
-    final netText = netPositionPaisa == 0
-        ? '৳0'
-        : Money.format(netPositionPaisa, showPlusSign: true);
     final netAccent = netPositionPaisa == 0
         ? Colors.white
         : (netPositionPaisa > 0
@@ -472,7 +525,7 @@ class _KhataSummarySection extends StatelessWidget {
               child: _StatCard(
                 label: 'Total Pabo',
                 subtitle: 'To receive',
-                value: Money.format(totalPaboPaisa),
+                paisa: totalPaboPaisa,
                 icon: Icons.south_west_rounded,
                 backgroundColor: paboBg,
                 borderColor: paboBorder,
@@ -485,7 +538,7 @@ class _KhataSummarySection extends StatelessWidget {
               child: _StatCard(
                 label: 'Total Debo',
                 subtitle: 'To pay back',
-                value: Money.format(totalDeboPaisa),
+                paisa: totalDeboPaisa,
                 icon: Icons.north_east_rounded,
                 backgroundColor: deboBg,
                 borderColor: deboBorder,
@@ -537,8 +590,9 @@ class _KhataSummarySection extends StatelessWidget {
                 child: FittedBox(
                   fit: BoxFit.scaleDown,
                   alignment: Alignment.centerRight,
-                  child: Text(
-                    netText,
+                  child: AnimatedPaisaText(
+                    paisa: netPositionPaisa,
+                    showPlusSign: true,
                     maxLines: 1,
                     style: AppTheme.textStyle(
                       fontSize: 15,
@@ -561,7 +615,7 @@ class _StatCard extends StatelessWidget {
   const _StatCard({
     required this.label,
     required this.subtitle,
-    required this.value,
+    required this.paisa,
     required this.icon,
     required this.backgroundColor,
     required this.borderColor,
@@ -571,7 +625,7 @@ class _StatCard extends StatelessWidget {
 
   final String label;
   final String subtitle;
-  final String value;
+  final int paisa;
   final IconData icon;
   final Color backgroundColor;
   final Color borderColor;
@@ -628,8 +682,8 @@ class _StatCard extends StatelessWidget {
           FittedBox(
             fit: BoxFit.scaleDown,
             alignment: Alignment.centerLeft,
-            child: Text(
-              value,
+            child: AnimatedPaisaText(
+              paisa: paisa,
               style: AppTheme.textStyle(
                 fontSize: 21,
                 fontWeight: FontWeight.w800,
@@ -674,29 +728,32 @@ class _FilterPill extends StatelessWidget {
     final inactiveBg = isDark ? AppColors.darkCard : AppColors.lightSurface;
     final inactiveFg = isDark ? Colors.white : AppColors.obsidian;
 
-    return Material(
-      color: Colors.transparent,
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(999),
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 180),
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-          decoration: BoxDecoration(
-            color: selected ? activeBg : inactiveBg,
-            borderRadius: BorderRadius.circular(999),
-            border: Border.all(
-              color: selected
-                  ? activeBg
-                  : AppColors.hairlineFor(Theme.of(context).brightness),
+    return PressScale(
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(999),
+          child: AnimatedContainer(
+            duration: AppMotion.durationFor(context, AppMotion.snappy),
+            curve: AppMotion.decelerate,
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+            decoration: BoxDecoration(
+              color: selected ? activeBg : inactiveBg,
+              borderRadius: BorderRadius.circular(999),
+              border: Border.all(
+                color: selected
+                    ? activeBg
+                    : AppColors.hairlineFor(Theme.of(context).brightness),
+              ),
             ),
-          ),
-          child: Text(
-            label,
-            style: AppTheme.textStyle(
-              fontSize: 12.5,
-              fontWeight: selected ? FontWeight.w700 : FontWeight.w600,
-              color: selected ? Colors.white : inactiveFg,
+            child: Text(
+              label,
+              style: AppTheme.textStyle(
+                fontSize: 12.5,
+                fontWeight: selected ? FontWeight.w700 : FontWeight.w600,
+                color: selected ? Colors.white : inactiveFg,
+              ),
             ),
           ),
         ),
@@ -919,13 +976,28 @@ class _ContactSummaryCard extends StatelessWidget {
                   tooltip: contact.isPinned ? 'Unpin contact' : 'Pin contact',
                   visualDensity: VisualDensity.compact,
                   onPressed: onTogglePin,
-                  icon: Icon(
-                    contact.isPinned
-                        ? Icons.star_rounded
-                        : Icons.star_outline_rounded,
-                    color: contact.isPinned
-                        ? warningColor
-                        : theme.colorScheme.outline,
+                  icon: AnimatedSwitcher(
+                    duration: AppMotion.durationFor(context, AppMotion.snappy),
+                    switchInCurve: AppMotion.decelerate,
+                    switchOutCurve: AppMotion.exit,
+                    transitionBuilder: (child, animation) {
+                      if (!AppMotion.spatialEnabled(context)) {
+                        return FadeTransition(opacity: animation, child: child);
+                      }
+                      return ScaleTransition(
+                        scale: animation,
+                        child: FadeTransition(opacity: animation, child: child),
+                      );
+                    },
+                    child: Icon(
+                      contact.isPinned
+                          ? Icons.star_rounded
+                          : Icons.star_outline_rounded,
+                      key: ValueKey<bool>(contact.isPinned),
+                      color: contact.isPinned
+                          ? warningColor
+                          : theme.colorScheme.outline,
+                    ),
                   ),
                 ),
               ],
