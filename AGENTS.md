@@ -34,10 +34,10 @@ HisabMate tracks **1-on-1 micro-loans (`Pabo` / `Debo`)**, **multi-wallet balanc
      - `expenseLogged` (friend paid a bill like Tong tea for me -> log personal expense `countsTowardBudget: true`, leave wallet untouched)
      - `dismissed` (keep debt record only)
 
-4. **100% Free Firebase Spark Tier Law**
-   - **NO Cloud Functions** and **NO Firebase Phone SMS OTP** (both require paid Blaze billing).
-   - Auth uses **Google Sign-In** + **Email/Password** (+ Hostel Demo Mode fallback when Firebase keys aren't attached yet).
-   - Two-way sync uses `/shared_loans` (`participantIds: [uidA, uidB]`), `/connections/{uidA_uidB}`, and `/user_directory/{uid}`, protected by [`firestore.rules`](firestore.rules).
+4. **Production Neon Backend & Free-Tier Auth Law**
+   - Production runs on **Neon Postgres 18** + **Hono Functions** (`neon.ts`, `backend/src/`) + **Managed Better Auth** (with **Hostel Demo Mode** fallback; `lib/data/firebase/` is a legacy/optional adapter).
+   - **NO paid SMS OTP** (use **Google Sign-In** via `google_oauth.ts` + **Email/Password**).
+   - All shared 1-on-1 queries enforce participant-level authorization server-side; `DELETE /v1/contacts/:id` removes `public.connections` for synced links and cascades `local_loans` for offline contacts.
 
 5. **Strictly 1-on-1 Contacts Scope (No Bloat)**
    - Support **Synced 1-on-1 App Friends** (`linkedUid != null`) AND **Offline Local Contacts** (`linkedUid == null`, e.g., "Tong Mama").
