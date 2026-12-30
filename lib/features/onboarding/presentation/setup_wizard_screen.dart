@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:intl/intl.dart';
 
 import '../../../core/notifications/reminder_service.dart';
 import '../../../core/theme/app_colors.dart';
@@ -259,11 +260,13 @@ class _SetupWizardScreenState extends ConsumerState<SetupWizardScreen> {
                   name: 'Hand Cash',
                   type: WalletType.handCash,
                   balancePaisa: cashPaisa,
+                  createdAt: now,
                   updatedAt: now,
                 ))
             .copyWith(
               balancePaisa: cashPaisa,
               isDefault: effectiveDefaultId == 'wallet_cash',
+              createdAt: now,
               updatedAt: now,
             ),
         (existingById['wallet_bkash'] ??
@@ -272,12 +275,14 @@ class _SetupWizardScreenState extends ConsumerState<SetupWizardScreen> {
                   name: 'bKash',
                   type: WalletType.bkash,
                   balancePaisa: bkashPaisa,
+                  createdAt: now,
                   updatedAt: now,
                 ))
             .copyWith(
               balancePaisa: bkashPaisa,
               accountNumber: IdGenerator.normalizeBdPhone(_bkashCtrl.text),
               isDefault: effectiveDefaultId == 'wallet_bkash',
+              createdAt: now,
               updatedAt: now,
             ),
         (existingById['wallet_nagad'] ??
@@ -286,12 +291,14 @@ class _SetupWizardScreenState extends ConsumerState<SetupWizardScreen> {
                   name: 'Nagad',
                   type: WalletType.nagad,
                   balancePaisa: nagadPaisa,
+                  createdAt: now,
                   updatedAt: now,
                 ))
             .copyWith(
               balancePaisa: nagadPaisa,
               accountNumber: IdGenerator.normalizeBdPhone(_nagadCtrl.text),
               isDefault: effectiveDefaultId == 'wallet_nagad',
+              createdAt: now,
               updatedAt: now,
             ),
         if (hasCustom)
@@ -301,6 +308,7 @@ class _SetupWizardScreenState extends ConsumerState<SetupWizardScreen> {
             type: WalletType.custom,
             balancePaisa: customPaisa,
             isDefault: effectiveDefaultId == customWalletId,
+            createdAt: now,
             updatedAt: now,
           ),
       ];
@@ -677,6 +685,10 @@ class _SetupWizardScreenState extends ConsumerState<SetupWizardScreen> {
         ? 'Custom Wallet'
         : _customWalletNameCtrl.text.trim();
 
+    final todayLabel = DateFormat('d MMM yyyy').format(DateTime.now());
+    final tipBg = AppColors.secondaryContainerFor(theme.brightness);
+    final tipFg = AppColors.onSecondaryContainerFor(theme.brightness);
+
     return Form(
       key: _step2FormKey,
       child: Column(
@@ -686,8 +698,33 @@ class _SetupWizardScreenState extends ConsumerState<SetupWizardScreen> {
             icon: Icons.account_balance_wallet_rounded,
             title: 'Wallets & Opening Balances',
             subtitle:
-                'Enter what you have right now in Hand Cash, bKash, and Nagad (৳0 is okay).',
+                'Enter the money in your Hand Cash, bKash, and Nagad as of today ($todayLabel) — ৳0 is okay.',
             isDark: isDark,
+          ),
+          const SizedBox(height: 12),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+            decoration: BoxDecoration(
+              color: tipBg,
+              borderRadius: BorderRadius.circular(14),
+            ),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Icon(Icons.info_outline_rounded, size: 17, color: tipFg),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    'Tip: Set what you actually hold today ($todayLabel). Older loans logged with an earlier date won\'t deduct from today\'s balance.',
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: tipFg,
+                      fontWeight: FontWeight.w600,
+                      height: 1.35,
+                    ),
+                  ),
+                ),
+              ],
+            ),
           ),
           const SizedBox(height: 16),
           TextFormField(

@@ -1264,4 +1264,103 @@ describe("HisabMate Hono API — All 18 Endpoints & Invariants", () => {
       true,
     );
   });
+
+  it("wallet createdAt baseline refreshes on /wallets/initial, stays intact on expense, and pre-wallet loan omits wallet coupling", async () => {
+    const { pool, req } = makeTestHarness();
+
+    const initRes = await req("PUT", "/v1/wallets/initial", "token-a", {
+      wallets: [
+        {
+          id: "wallet_cash",
+          name: "Hand Cash",
+          type: "handCash",
+          balancePaisa: 5000,
+          isDefault: true,
+        },
+      ],
+    });
+    assert.equal(initRes.status, 200);
+    const wallets1 = initRes.json.wallets as Array<Record<string, unknown>>;
+    const cash1 = wallets1.find((w) => w.id === "wallet_cash")!;
+    assert.equal(typeof cash1.createdAt, "string");
+    const baselineCreatedAt = cash1.createdAt;
+
+    // Backdate wallet created_at in DB to simulate elapsed time
+    const walletRow = pool.state.wallets.find(
+      (w) => w.owner_uid === UID_A && w.id === "wallet_cash",
+    )!;
+    const oldDate = new Date("2026-12-01T00:00:00.000Z");
+    walletRow.created_at = oldDate;
+    assert.notEqual(oldDate.toISOString(), baselineCreatedAt);
+
+    // Logging an expense must NOT overwrite created_at
+    const expRes = await req("POST", "/v1/transactions/expense", "token-a", {
+      id: "tx_exp_baseline_check",
+      walletId: "wallet_cash",
+      amountPaisa: 1000,
+      categoryId: "tong_snacks",
+      note: "Tea",
+      occurredAt: "2026-12-20T10:00:00.000Z",
+    });
+    assert.equal(expRes.status, 201);
+    const expWallet = expRes.json.wallet as Record<string, unknown>;
+    assert.equal(expWallet.createdAt, oldDate.toISOString());
+    assert.equal(expWallet.balancePaisa, 4000);
+
+    // PUT /v1/wallets/initial resets opening balance and refreshes created_at
+    const resetRes = await req("PUT", "/v1/wallets/initial", "token-a", {
+      wallets: [
+        {
+          id: "wallet_cash",
+          name: "Hand Cash",
+          type: "handCash",
+          balancePaisa: 5000,
+          isDefault: true,
+        },
+      ],
+    });
+    assert.equal(resetRes.status, 200);
+    const cashAfterReset = (
+      resetRes.json.wallets as Array<Record<string, unknown>>
+    ).find((w) => w.id === "wallet_cash")!;
+    assert.notEqual(cashAfterReset.createdAt, oldDate.toISOString());
+
+    // Add offline contact and log a pre-wallet loan (walletId omitted)
+    const contactRes = await req("POST", "/v1/contacts/offline", "token-a", {
+      id: "c_old_loan",
+      displayName: "Rakib",
+    });
+    assert.equal(contactRes.status, 201);
+
+    const txCountBefore = pool.state.walletTransactions.length;
+    const preWalletLoan = await req("POST", "/v1/loans", "token-a", {
+      id: "loan_pre_wallet_1",
+      contactId: "c_old_loan",
+      isLending: true,
+      amountPaisa: 10000,
+      note: "Lent 4 days ago",
+      occurredAt: "2026-12-25T10:00:00.000Z",
+    });
+    assert.equal(preWalletLoan.status, 201);
+    assert.equal(preWalletLoan.json.wallet, undefined);
+    assert.equal(preWalletLoan.json.transaction, undefined);
+    assert.equal(pool.state.walletTransactions.length, txCountBefore);
+    const cashAfterLoan = pool.state.wallets.find(
+      (w) => w.owner_uid === UID_A && w.id === "wallet_cash",
+    )!;
+    assert.equal(Number(cashAfterLoan.balance_paisa), 5000);
+
+    // Deleting pre-wallet loan leaves wallet balance untouched
+    const delPreLoan = await req(
+      "POST",
+      "/v1/loans/loan_pre_wallet_1/delete",
+      "token-a",
+      { isSharedSynced: false },
+    );
+    assert.equal(delPreLoan.status, 200);
+    const cashAfterDel = pool.state.wallets.find(
+      (w) => w.owner_uid === UID_A && w.id === "wallet_cash",
+    )!;
+    assert.equal(Number(cashAfterDel.balance_paisa), 5000);
+  });
 });

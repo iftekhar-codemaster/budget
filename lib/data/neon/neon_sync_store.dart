@@ -586,7 +586,8 @@ class NeonSyncStore
 
     // Optimistic local state update
     _currentUser = finalizedUser;
-    _wallets = wallets.map((w) => w.copyWith(updatedAt: now)).toList();
+    _wallets =
+        wallets.map((w) => w.copyWith(createdAt: now, updatedAt: now)).toList();
     _budgetPlans = {
       ..._budgetPlans,
       budgetPlan.cycleKey: budgetPlan,
@@ -866,7 +867,7 @@ class NeonSyncStore
     final updatedList = [..._wallets];
     for (final incoming in wallets) {
       final idx = updatedList.indexWhere((w) => w.id == incoming.id);
-      final w = incoming.copyWith(updatedAt: now);
+      final w = incoming.copyWith(createdAt: now, updatedAt: now);
       if (idx >= 0) {
         updatedList[idx] = w;
       } else {
@@ -912,6 +913,7 @@ class NeonSyncStore
       balancePaisa: initialBalancePaisa,
       accountNumber: accountNumber,
       customColorValue: customColorValue,
+      createdAt: now,
       updatedAt: now,
     );
     _wallets = [..._wallets, localWallet];
@@ -1979,6 +1981,7 @@ class NeonSyncStore
 
   static Map<String, dynamic> _walletToJson(Wallet w) => <String, dynamic>{
         ..._walletPayload(w),
+        'createdAt': w.createdAt.toUtc().toIso8601String(),
         'updatedAt': w.updatedAt.toUtc().toIso8601String(),
       };
 

@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:intl/intl.dart';
 
 import '../../data/providers/repository_providers.dart';
 import '../../domain/models/contact_person.dart';
@@ -76,6 +77,7 @@ class _QuickLogSheetState extends ConsumerState<QuickLogSheet> {
   String? _selectedContactId;
   late String _selectedWalletId;
   String _selectedCategoryId = DefaultCategories.all[1].id;
+  DateTime? _customOccurredAt;
   final _noteCtrl = TextEditingController();
   final _customAmountCtrl = TextEditingController(text: '50');
 
@@ -92,6 +94,49 @@ class _QuickLogSheetState extends ConsumerState<QuickLogSheet> {
     final parsed = Money.tryParseInputToPaisa(_customAmountCtrl.text);
     if (parsed == null || parsed <= 0) return null;
     return parsed;
+  }
+
+  bool _isSameDay(DateTime a, DateTime b) =>
+      a.year == b.year && a.month == b.month && a.day == b.day;
+
+  Future<void> _pickDate() async {
+    final now = DateTime.now();
+    final current = _customOccurredAt ?? now;
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: current.isAfter(now) ? now : current,
+      firstDate: DateTime(2020),
+      lastDate: now,
+    );
+    if (picked == null || !mounted) return;
+    var combined = DateTime(
+      picked.year,
+      picked.month,
+      picked.day,
+      current.hour,
+      current.minute,
+    );
+    if (combined.isAfter(now)) combined = now;
+    setState(() => _customOccurredAt = combined);
+  }
+
+  Future<void> _pickTime() async {
+    final now = DateTime.now();
+    final current = _customOccurredAt ?? now;
+    final picked = await showTimePicker(
+      context: context,
+      initialTime: TimeOfDay.fromDateTime(current),
+    );
+    if (picked == null || !mounted) return;
+    var combined = DateTime(
+      current.year,
+      current.month,
+      current.day,
+      picked.hour,
+      picked.minute,
+    );
+    if (combined.isAfter(now)) combined = now;
+    setState(() => _customOccurredAt = combined);
   }
 
   void _bumpAmountBy(int addTaka) {
@@ -119,7 +164,8 @@ class _QuickLogSheetState extends ConsumerState<QuickLogSheet> {
       AsyncData(:final value) => value,
       _ => null,
     };
-    final contacts = switch (ref.watch(contactsStreamProvider)) {
+    final contactsAsync = ref.watch(contactsStreamProvider);
+    final contacts = switch (contactsAsync) {
       AsyncData(:final value) => value,
       _ => const <ContactPerson>[],
     };
@@ -127,11 +173,13 @@ class _QuickLogSheetState extends ConsumerState<QuickLogSheet> {
       AsyncData(:final value) => value.where((w) => !w.isArchived).toList(),
       _ => const <Wallet>[],
     };
-    if (contacts.isEmpty) {
-      _selectedContactId = null;
-    } else if (_selectedContactId == null ||
-        !contacts.any((c) => c.id == _selectedContactId)) {
-      _selectedContactId = contacts.first.id;
+    if (contactsAsync is AsyncData) {
+      if (contacts.isEmpty) {
+        _selectedContactId = null;
+      } else if (_selectedContactId == null ||
+          !contacts.any((c) => c.id == _selectedContactId)) {
+        _selectedContactId = contacts.first.id;
+      }
     }
     if (!_walletManuallyChosen && currentUser != null) {
       final preferred = currentUser.defaultWalletId;
@@ -147,6 +195,13 @@ class _QuickLogSheetState extends ConsumerState<QuickLogSheet> {
     final needsContact =
         _mode == QuickLogMode.loan || _mode == QuickLogMode.repayment;
     final hasContactRequiredError = needsContact && contacts.isEmpty;
+    final selectedWallet =
+        wallets.where((w) => w.id == _selectedWalletId).firstOrNull;
+    final now = DateTime.now();
+    final isBeforeWalletSetup = needsContact &&
+        _customOccurredAt != null &&
+        selectedWallet != null &&
+        _customOccurredAt!.isBefore(selectedWallet.createdAt);
 
     final validAmountPaisa = _validAmountPaisa;
     final theme = Theme.of(context);
@@ -535,6 +590,115 @@ class _QuickLogSheetState extends ConsumerState<QuickLogSheet> {
                           }
                         },
                 ),
+                if (needsContact) ...[
+                  const SizedBox(height: 10),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: OutlinedButton.icon(
+                          key: const Key('quick_log_date_button'),
+                          onPressed: _isSubmitting ? null : _pickDate,
+                          style: OutlinedButton.styleFrom(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 10,
+                              vertical: 10,
+                            ),
+                            visualDensity: VisualDensity.compact,
+                          ),
+                          icon: const Icon(
+                            Icons.calendar_today_rounded,
+                            size: 15,
+                          ),
+                          label: Text(
+                            (_customOccurredAt == null ||
+                                    _isSameDay(_customOccurredAt!, now))
+                                ? 'Today (${DateFormat('d MMM').format(now)})'
+                                : DateFormat('d MMM yyyy')
+                                    .format(_customOccurredAt!),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: OutlinedButton.icon(
+                          key: const Key('quick_log_time_button'),
+                          onPressed: _isSubmitting ? null : _pickTime,
+                          style: OutlinedButton.styleFrom(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 10,
+                              vertical: 10,
+                            ),
+                            visualDensity: VisualDensity.compact,
+                          ),
+                          icon: const Icon(
+                            Icons.schedule_rounded,
+                            size: 15,
+                          ),
+                          label: Text(
+                            _customOccurredAt == null
+                                ? 'Now'
+                                : DateFormat('h:mm a')
+                                    .format(_customOccurredAt!),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                      ),
+                      if (_customOccurredAt != null) ...[
+                        const SizedBox(width: 4),
+                        IconButton(
+                          key: const Key('quick_log_reset_datetime_button'),
+                          tooltip: 'Reset to now',
+                          visualDensity: VisualDensity.compact,
+                          onPressed: _isSubmitting
+                              ? null
+                              : () => setState(() => _customOccurredAt = null),
+                          icon: const Icon(Icons.close_rounded, size: 18),
+                        ),
+                      ],
+                    ],
+                  ),
+                  if (isBeforeWalletSetup) ...[
+                    const SizedBox(height: 8),
+                    Container(
+                      key: const Key('quick_log_pre_wallet_notice'),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 9,
+                      ),
+                      decoration: BoxDecoration(
+                        color: AppColors.secondaryContainerFor(brightness),
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Icon(
+                            Icons.history_rounded,
+                            size: 16,
+                            color:
+                                AppColors.onSecondaryContainerFor(brightness),
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              'Before ${selectedWallet.name} was set up — adds to Khata only so current ${selectedWallet.name} (${Money.format(selectedWallet.balancePaisa)}) stays unchanged.',
+                              style: theme.textTheme.bodySmall?.copyWith(
+                                color: AppColors.onSecondaryContainerFor(
+                                  brightness,
+                                ),
+                                fontWeight: FontWeight.w600,
+                                height: 1.3,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ],
                 const SizedBox(height: 10),
                 Wrap(
                   spacing: 6,
@@ -721,31 +885,48 @@ class _QuickLogSheetState extends ConsumerState<QuickLogSheet> {
             contacts.where((c) => c.id == _selectedContactId).firstOrNull;
         if (target == null) return;
 
+        final wallets = switch (ref.read(walletsStreamProvider)) {
+          AsyncData(:final value) => value,
+          _ => const <Wallet>[],
+        };
+        final selectedWallet =
+            wallets.where((w) => w.id == _selectedWalletId).firstOrNull;
+        final effectiveOccurredAt = _customOccurredAt ?? DateTime.now();
+        final skipWalletCoupling = _customOccurredAt != null &&
+            selectedWallet != null &&
+            effectiveOccurredAt.isBefore(selectedWallet.createdAt);
+        final coupledWalletId = skipWalletCoupling ? null : _selectedWalletId;
+
         final entry = _mode == QuickLogMode.loan
             ? await loanRepo.recordLoan(
                 currentUid: uid,
                 contact: target,
                 currentUserIsLender: _iLentMoney,
                 amountPaisa: amountPaisa,
-                walletId: _selectedWalletId,
+                walletId: coupledWalletId,
                 note: note,
+                occurredAt: effectiveOccurredAt,
               )
             : await loanRepo.recordRepayment(
                 currentUid: uid,
                 contact: target,
                 currentUserPaidBack: _iPaidBack,
                 amountPaisa: amountPaisa,
-                walletId: _selectedWalletId,
+                walletId: coupledWalletId,
                 note: note,
+                occurredAt: effectiveOccurredAt,
               );
 
-        final toastText = _mode == QuickLogMode.loan
+        final baseToastText = _mode == QuickLogMode.loan
             ? (_iLentMoney
                 ? 'Lent ${Money.format(amountPaisa)} to ${target.displayName}'
                 : 'Borrowed ${Money.format(amountPaisa)} from ${target.displayName}')
             : (_iPaidBack
                 ? 'Paid ${Money.format(amountPaisa)} back to ${target.displayName}'
                 : 'Received ${Money.format(amountPaisa)} from ${target.displayName}');
+        final toastText = skipWalletCoupling
+            ? '$baseToastText (${selectedWallet.name} unchanged)'
+            : baseToastText;
 
         if (messenger != null) {
           AppToast.showWithMessenger(

@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:intl/intl.dart';
 
 import '../../../core/constants/default_categories.dart';
 import '../../../core/theme/app_colors.dart';
@@ -858,10 +859,13 @@ class _CreateCustomWalletSheetState
               controller: _balanceCtrl,
               keyboardType:
                   const TextInputType.numberWithOptions(decimal: true),
-              decoration: const InputDecoration(
+              decoration: InputDecoration(
                 labelText: 'Initial Balance (৳)',
                 prefixText: '৳ ',
                 hintText: '0',
+                helperText:
+                    'Balance in this wallet as of today (${DateFormat('d MMM yyyy').format(DateTime.now())})',
+                helperMaxLines: 2,
               ),
             ),
             const SizedBox(height: 14),

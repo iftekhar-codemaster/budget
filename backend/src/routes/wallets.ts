@@ -57,6 +57,7 @@ export function createWalletRoutes(pool: QueryablePool): Hono<AuthEnv> {
              custom_color_value = EXCLUDED.custom_color_value,
              is_default = EXCLUDED.is_default,
              is_archived = EXCLUDED.is_archived,
+             created_at = now(),
              updated_at = now()`,
           [
             uid,

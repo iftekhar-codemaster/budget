@@ -6,11 +6,13 @@ import 'package:material_ui/material_ui.dart';
 import 'package:hisab_mate/core/theme/app_colors.dart';
 import 'package:hisab_mate/core/theme/app_theme.dart';
 import 'package:hisab_mate/core/utils/money.dart';
+import 'package:hisab_mate/core/widgets/quick_log_sheet.dart';
 import 'package:hisab_mate/data/mock/hostel_seed_data.dart';
 import 'package:hisab_mate/data/mock/in_memory_repositories.dart';
 import 'package:hisab_mate/data/providers/repository_providers.dart';
 import 'package:hisab_mate/domain/enums/ledger_enums.dart';
 import 'package:hisab_mate/domain/models/contact_person.dart';
+import 'package:hisab_mate/domain/models/wallet.dart';
 import 'package:hisab_mate/domain/services/ledger_calculator.dart';
 import 'package:hisab_mate/features/lending/presentation/contact_ledger_screen.dart';
 import 'package:hisab_mate/features/lending/presentation/lending_screen.dart';
@@ -951,6 +953,197 @@ void main() {
                 'Overflow errors for long synced _ReadOnlyChip at 320x640 + 280px inset (${theme.brightness.name}): ${errorsLong.map((e) => e.exceptionAsString()).join(" | ")}',
           );
         }
+      },
+    );
+  });
+
+  group('Wallet Baseline (t2) vs Loan Date (t1) Coupling', () {
+    Future<void> pumpQuickLog(
+      WidgetTester tester, {
+      required InMemoryHostelStore store,
+      required String contactId,
+    }) async {
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            inMemoryStoreProvider.overrideWithValue(store),
+          ],
+          child: MaterialApp(
+            theme: AppTheme.light,
+            home: Scaffold(
+              body: QuickLogSheet(
+                initialMode: QuickLogMode.loan,
+                initialContactId: contactId,
+                initialWalletId: 'wallet_cash',
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+    }
+
+    Future<void> pickPastDay(WidgetTester tester, DateTime targetDate) async {
+      await tester.tap(find.byKey(const Key('quick_log_date_button')));
+      await tester.pumpAndSettle();
+      // Switch date picker to text input mode for deterministic date entry
+      final inputToggle = find.byIcon(Icons.edit_outlined);
+      if (inputToggle.evaluate().isNotEmpty) {
+        await tester.tap(inputToggle.first);
+        await tester.pumpAndSettle();
+      }
+      final formatted =
+          '${targetDate.month}/${targetDate.day}/${targetDate.year}';
+      final inputField = find.byType(TextField).last;
+      await tester.enterText(inputField, formatted);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('OK'));
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets(
+      'Default Today/Now loan (t1 >= t2) deducts from wallet and adds to Pabo',
+      (tester) async {
+        final store = InMemoryHostelStore(seedClock: DateTime.now());
+        final uid = HostelSeedData.demoUser.uid;
+        await store.saveInitialWallets(
+          uid: uid,
+          wallets: [
+            Wallet(
+              id: 'wallet_cash',
+              name: 'Hand Cash',
+              type: WalletType.handCash,
+              balancePaisa: Money.fromTaka(200),
+              updatedAt: DateTime.now(),
+              isDefault: true,
+            ),
+          ],
+        );
+        final contact = await store.addOfflineContact(
+          uid: uid,
+          displayName: 'NewFriend',
+        );
+
+        await pumpQuickLog(tester, store: store, contactId: contact.id);
+        expect(find.byKey(const Key('quick_log_pre_wallet_notice')), findsNothing);
+
+        final amountField = find.byType(TextField).first;
+        await tester.enterText(amountField, '50');
+        await tester.pumpAndSettle();
+        final saveBtn1 = find.text('Save ৳50');
+        await tester.ensureVisible(saveBtn1);
+        await tester.pumpAndSettle();
+        await tester.tap(saveBtn1);
+        await tester.pumpAndSettle();
+
+        final wallets = await store.watchWallets(uid).first;
+        final cash = wallets.firstWhere((w) => w.id == 'wallet_cash');
+        expect(cash.balancePaisa, Money.fromTaka(150));
+
+        final loans = await store.watchAllLoanEntries(uid).first;
+        final created = loans.firstWhere((l) => l.contactId == contact.id);
+        expect(created.creatorWalletId, 'wallet_cash');
+        expect(created.signedDeltaForViewer(uid), Money.fromTaka(50));
+      },
+    );
+
+    testWidgets(
+      'Loan dated before wallet baseline (t1 < t2) shows notice, keeps wallet unchanged, and UNDO leaves wallet unchanged',
+      (tester) async {
+        final now = DateTime.now();
+        final store = InMemoryHostelStore(seedClock: now);
+        final uid = HostelSeedData.demoUser.uid;
+        await store.saveInitialWallets(
+          uid: uid,
+          wallets: [
+            Wallet(
+              id: 'wallet_cash',
+              name: 'Hand Cash',
+              type: WalletType.handCash,
+              balancePaisa: Money.fromTaka(50),
+              updatedAt: now,
+              isDefault: true,
+            ),
+          ],
+        );
+        final contact = await store.addOfflineContact(
+          uid: uid,
+          displayName: 'OldFriend',
+        );
+
+        await pumpQuickLog(tester, store: store, contactId: contact.id);
+        await pickPastDay(tester, now.subtract(const Duration(days: 4)));
+
+        expect(
+          find.byKey(const Key('quick_log_pre_wallet_notice')),
+          findsOneWidget,
+        );
+
+        final amountField = find.byType(TextField).first;
+        await tester.enterText(amountField, '100');
+        await tester.pumpAndSettle();
+        final saveBtn2 = find.text('Save ৳100');
+        await tester.ensureVisible(saveBtn2);
+        await tester.pumpAndSettle();
+        await tester.tap(saveBtn2);
+        await tester.pumpAndSettle();
+
+        final wallets = await store.watchWallets(uid).first;
+        final cash = wallets.firstWhere((w) => w.id == 'wallet_cash');
+        expect(cash.balancePaisa, Money.fromTaka(50));
+
+        final loans = await store.watchAllLoanEntries(uid).first;
+        final created = loans.firstWhere((l) => l.contactId == contact.id);
+        expect(created.creatorWalletId, isNull);
+        expect(created.signedDeltaForViewer(uid), Money.fromTaka(100));
+
+        // Soft-delete / UNDO must not refund or change Hand Cash
+        await store.softDeleteEntry(currentUid: uid, entry: created);
+        final walletsAfterUndo = await store.watchWallets(uid).first;
+        final cashAfterUndo =
+            walletsAfterUndo.firstWhere((w) => w.id == 'wallet_cash');
+        expect(cashAfterUndo.balancePaisa, Money.fromTaka(50));
+      },
+    );
+
+    testWidgets(
+      'Past loan dated after older wallet baseline (t1 > t2) deducts from wallet',
+      (tester) async {
+        final now = DateTime.now();
+        final fiveDaysAgo = now.subtract(const Duration(days: 5));
+        final store = InMemoryHostelStore(seedClock: fiveDaysAgo);
+        final uid = HostelSeedData.demoUser.uid;
+        // Adjust seed wallet balance to ৳200 while keeping createdAt = 5 days ago
+        final initialCash = (await store.watchWallets(uid).first)
+            .firstWhere((w) => w.id == 'wallet_cash');
+        expect(initialCash.createdAt.isBefore(now.subtract(const Duration(days: 2))), isTrue);
+        final startingBalance = initialCash.balancePaisa;
+
+        final contact = await store.addOfflineContact(
+          uid: uid,
+          displayName: 'MidFriend',
+        );
+
+        await pumpQuickLog(tester, store: store, contactId: contact.id);
+        await pickPastDay(tester, now.subtract(const Duration(days: 2)));
+
+        expect(
+          find.byKey(const Key('quick_log_pre_wallet_notice')),
+          findsNothing,
+        );
+
+        final amountField = find.byType(TextField).first;
+        await tester.enterText(amountField, '100');
+        await tester.pumpAndSettle();
+        final saveBtn3 = find.text('Save ৳100');
+        await tester.ensureVisible(saveBtn3);
+        await tester.pumpAndSettle();
+        await tester.tap(saveBtn3);
+        await tester.pumpAndSettle();
+
+        final walletsAfter = await store.watchWallets(uid).first;
+        final cashAfter = walletsAfter.firstWhere((w) => w.id == 'wallet_cash');
+        expect(cashAfter.balancePaisa, startingBalance - Money.fromTaka(100));
       },
     );
   });

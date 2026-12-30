@@ -119,6 +119,15 @@ class LegalDocuments {
 
   static const List<ChangelogEntry> changelog = <ChangelogEntry>[
     ChangelogEntry(
+      version: 'v1.8.0',
+      date: '2026-12-30',
+      highlights: <String>[
+        'Wallet opening balances are now timestamped as of today so older loans never deduct from your current cash, bKash, or Nagad.',
+        'Added Date & Time pickers to Quick Log and Settle Up — loans dated before a wallet was set up update Khata only (labeled Pre-wallet).',
+        'Fixed Quick Log contact pre-selection when opened directly from a friend\'s ledger.',
+      ],
+    ),
+    ChangelogEntry(
       version: 'v1.7.1',
       date: '2026-12-29',
       highlights: <String>[

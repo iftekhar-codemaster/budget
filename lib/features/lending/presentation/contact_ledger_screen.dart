@@ -712,6 +712,18 @@ class ContactLedgerScreen extends ConsumerWidget {
                                               foregroundColor: theme
                                                   .colorScheme
                                                   .onSurface,
+                                            )
+                                          else if (entry.createdByUid == uid)
+                                            _MetaBadge(
+                                              icon: Icons.history_rounded,
+                                              label: 'Pre-wallet (Khata only)',
+                                              backgroundColor: AppColors
+                                                  .surfaceContainerFor(
+                                                    brightness,
+                                                  ),
+                                              foregroundColor: theme
+                                                  .colorScheme
+                                                  .onSurfaceVariant,
                                             ),
                                           _MetaBadge(
                                             icon: entry.isSharedSynced
@@ -1183,11 +1195,55 @@ class _SettleUpSheetState extends ConsumerState<_SettleUpSheet> {
   late final TextEditingController _amountCtrl;
   final TextEditingController _noteCtrl = TextEditingController();
   late String _selectedWalletId;
+  DateTime? _customOccurredAt;
   String? _errorText;
   bool _isSaving = false;
 
   int get _maxPaisa => widget.netPaisa.abs();
   bool get _viewerOwes => widget.netPaisa < 0;
+
+  bool _isSameDay(DateTime a, DateTime b) =>
+      a.year == b.year && a.month == b.month && a.day == b.day;
+
+  Future<void> _pickDate() async {
+    final now = DateTime.now();
+    final current = _customOccurredAt ?? now;
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: current.isAfter(now) ? now : current,
+      firstDate: DateTime(2020),
+      lastDate: now,
+    );
+    if (picked == null || !mounted) return;
+    var combined = DateTime(
+      picked.year,
+      picked.month,
+      picked.day,
+      current.hour,
+      current.minute,
+    );
+    if (combined.isAfter(now)) combined = now;
+    setState(() => _customOccurredAt = combined);
+  }
+
+  Future<void> _pickTime() async {
+    final now = DateTime.now();
+    final current = _customOccurredAt ?? now;
+    final picked = await showTimePicker(
+      context: context,
+      initialTime: TimeOfDay.fromDateTime(current),
+    );
+    if (picked == null || !mounted) return;
+    var combined = DateTime(
+      current.year,
+      current.month,
+      current.day,
+      picked.hour,
+      picked.minute,
+    );
+    if (combined.isAfter(now)) combined = now;
+    setState(() => _customOccurredAt = combined);
+  }
 
   @override
   void initState() {
@@ -1233,20 +1289,41 @@ class _SettleUpSheetState extends ConsumerState<_SettleUpSheet> {
     final loanRepo = ref.read(loanRepositoryProvider);
     final uid = widget.uid;
     final isFull = parsed == _maxPaisa;
+    final liveWallets = switch (ref.read(walletsStreamProvider)) {
+      AsyncData(:final value) => value.where((w) => !w.isArchived).toList(),
+      _ => widget.wallets,
+    };
+    final effectiveWalletId = liveWallets.any((w) => w.id == _selectedWalletId)
+        ? _selectedWalletId
+        : (liveWallets.isNotEmpty ? liveWallets.first.id : '');
+    final selectedWallet =
+        liveWallets.where((w) => w.id == effectiveWalletId).firstOrNull;
+    final effectiveOccurredAt = _customOccurredAt ?? DateTime.now();
+    final skipWalletCoupling = _customOccurredAt != null &&
+        selectedWallet != null &&
+        effectiveOccurredAt.isBefore(selectedWallet.createdAt);
+    final coupledWalletId = skipWalletCoupling || effectiveWalletId.isEmpty
+        ? null
+        : effectiveWalletId;
+
     try {
       final entry = await loanRepo.recordRepayment(
         currentUid: uid,
         contact: widget.contact,
         currentUserPaidBack: _viewerOwes,
         amountPaisa: parsed,
-        walletId: _selectedWalletId.isEmpty ? null : _selectedWalletId,
+        walletId: coupledWalletId,
         isFullSettlement: isFull,
         note: _noteCtrl.text.trim(),
+        occurredAt: effectiveOccurredAt,
       );
       if (messenger != null) {
-        final msg = _viewerOwes
+        final baseMsg = _viewerOwes
             ? 'Paid ${Money.format(parsed)} to ${widget.contact.displayName}'
             : 'Received ${Money.format(parsed)} from ${widget.contact.displayName}';
+        final msg = skipWalletCoupling
+            ? '$baseMsg (${selectedWallet.name} unchanged)'
+            : baseMsg;
         AppToast.showWithMessenger(
           messenger,
           message: msg,
@@ -1300,6 +1377,12 @@ class _SettleUpSheetState extends ConsumerState<_SettleUpSheet> {
     final effectiveWalletId = liveWallets.any((w) => w.id == _selectedWalletId)
         ? _selectedWalletId
         : (liveWallets.isNotEmpty ? liveWallets.first.id : null);
+    final selectedWallet =
+        liveWallets.where((w) => w.id == effectiveWalletId).firstOrNull;
+    final now = DateTime.now();
+    final isBeforeWalletSetup = _customOccurredAt != null &&
+        selectedWallet != null &&
+        _customOccurredAt!.isBefore(selectedWallet.createdAt);
 
     final parsedPreview = Money.tryParseInputToPaisa(_amountCtrl.text) ?? 0;
     final isValidPreview = parsedPreview > 0 && parsedPreview <= _maxPaisa;
@@ -1416,6 +1499,111 @@ class _SettleUpSheetState extends ConsumerState<_SettleUpSheet> {
                     }
                   },
                 ),
+              const SizedBox(height: 12),
+              Row(
+                children: [
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      key: const Key('settle_date_button'),
+                      onPressed: _isSaving ? null : _pickDate,
+                      style: OutlinedButton.styleFrom(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 10,
+                        ),
+                        visualDensity: VisualDensity.compact,
+                      ),
+                      icon: const Icon(
+                        Icons.calendar_today_rounded,
+                        size: 15,
+                      ),
+                      label: Text(
+                        (_customOccurredAt == null ||
+                                _isSameDay(_customOccurredAt!, now))
+                            ? 'Today (${DateFormat('d MMM').format(now)})'
+                            : DateFormat('d MMM yyyy')
+                                .format(_customOccurredAt!),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      key: const Key('settle_time_button'),
+                      onPressed: _isSaving ? null : _pickTime,
+                      style: OutlinedButton.styleFrom(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 10,
+                        ),
+                        visualDensity: VisualDensity.compact,
+                      ),
+                      icon: const Icon(
+                        Icons.schedule_rounded,
+                        size: 15,
+                      ),
+                      label: Text(
+                        _customOccurredAt == null
+                            ? 'Now'
+                            : DateFormat('h:mm a').format(_customOccurredAt!),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                  ),
+                  if (_customOccurredAt != null) ...[
+                    const SizedBox(width: 4),
+                    IconButton(
+                      key: const Key('settle_reset_datetime_button'),
+                      tooltip: 'Reset to now',
+                      visualDensity: VisualDensity.compact,
+                      onPressed: _isSaving
+                          ? null
+                          : () => setState(() => _customOccurredAt = null),
+                      icon: const Icon(Icons.close_rounded, size: 18),
+                    ),
+                  ],
+                ],
+              ),
+              if (isBeforeWalletSetup) ...[
+                const SizedBox(height: 8),
+                Container(
+                  key: const Key('settle_pre_wallet_notice'),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 9,
+                  ),
+                  decoration: BoxDecoration(
+                    color: AppColors.secondaryContainerFor(brightness),
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Icon(
+                        Icons.history_rounded,
+                        size: 16,
+                        color: AppColors.onSecondaryContainerFor(brightness),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          'Before ${selectedWallet.name} was set up — updates Khata only so current ${selectedWallet.name} (${Money.format(selectedWallet.balancePaisa)}) stays unchanged.',
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: AppColors.onSecondaryContainerFor(
+                              brightness,
+                            ),
+                            fontWeight: FontWeight.w600,
+                            height: 1.3,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
               const SizedBox(height: 12),
               TextField(
                 controller: _noteCtrl,

@@ -312,6 +312,7 @@ export function serializeWallet(row: WalletRow) {
         : toSafeInt(row.custom_color_value, "customColorValue"),
     isDefault: Boolean(row.is_default),
     isArchived: Boolean(row.is_archived),
+    createdAt: toIsoUtc(row.created_at),
     updatedAt: toIsoUtc(row.updated_at),
   };
 }

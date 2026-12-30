@@ -198,7 +198,7 @@ class InMemoryHostelStore
     final now = DateTime.now();
     for (final incoming in wallets) {
       final idx = _wallets.indexWhere((w) => w.id == incoming.id);
-      final updated = incoming.copyWith(updatedAt: now);
+      final updated = incoming.copyWith(createdAt: now, updatedAt: now);
       if (idx >= 0) {
         _wallets[idx] = updated;
       } else {
@@ -227,6 +227,7 @@ class InMemoryHostelStore
     int initialBalancePaisa = 0,
     int? customColorValue,
   }) async {
+    final now = DateTime.now();
     final wallet = Wallet(
       id: 'wallet_${_uuid.v4().substring(0, 8)}',
       name: name.trim(),
@@ -234,7 +235,8 @@ class InMemoryHostelStore
       balancePaisa: initialBalancePaisa,
       accountNumber: accountNumber,
       customColorValue: customColorValue,
-      updatedAt: DateTime.now(),
+      createdAt: now,
+      updatedAt: now,
     );
     _wallets.add(wallet);
     _emitWallets();

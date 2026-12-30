@@ -10,11 +10,14 @@ class Wallet {
     required this.type,
     required this.balancePaisa,
     required this.updatedAt,
+    DateTime? createdAt,
     this.accountNumber,
     this.customColorValue,
     this.isDefault = false,
     this.isArchived = false,
-  });
+  // Public named parameter preserves clean API while defaulting getter to updatedAt.
+  // ignore: prefer_initializing_formals
+  }) : _createdAt = createdAt;
 
   final String id;
   final String name;
@@ -23,6 +26,11 @@ class Wallet {
   /// Current available money in integer paisa (`৳1 = 100 paisa`).
   final int balancePaisa;
   final DateTime updatedAt;
+  final DateTime? _createdAt;
+
+  /// Baseline timestamp (`t2`) when this wallet's opening balance was set/reset.
+  /// Loans logged strictly before `createdAt` do not mutate the current wallet balance.
+  DateTime get createdAt => _createdAt ?? updatedAt;
   final String? accountNumber;
   final int? customColorValue;
   final bool isDefault;
@@ -36,6 +44,7 @@ class Wallet {
     WalletType? type,
     int? balancePaisa,
     DateTime? updatedAt,
+    DateTime? createdAt,
     String? accountNumber,
     int? customColorValue,
     bool? isDefault,
@@ -47,6 +56,7 @@ class Wallet {
       type: type ?? this.type,
       balancePaisa: balancePaisa ?? this.balancePaisa,
       updatedAt: updatedAt ?? this.updatedAt,
+      createdAt: createdAt ?? this.createdAt,
       accountNumber: accountNumber ?? this.accountNumber,
       customColorValue: customColorValue ?? this.customColorValue,
       isDefault: isDefault ?? this.isDefault,
@@ -64,11 +74,13 @@ class Wallet {
       'customColorValue': customColorValue,
       'isDefault': isDefault,
       'isArchived': isArchived,
+      'createdAt': Timestamp.fromDate(createdAt),
       'updatedAt': Timestamp.fromDate(updatedAt),
     };
   }
 
   factory Wallet.fromMap(Map<String, dynamic> map) {
+    final parsedUpdated = _parseDateTime(map['updatedAt']);
     return Wallet(
       id: map['id'] as String,
       name: (map['name'] as String?) ?? 'Wallet',
@@ -78,7 +90,10 @@ class Wallet {
       customColorValue: (map['customColorValue'] as num?)?.toInt(),
       isDefault: (map['isDefault'] as bool?) ?? false,
       isArchived: (map['isArchived'] as bool?) ?? false,
-      updatedAt: _parseDateTime(map['updatedAt']),
+      createdAt: map['createdAt'] != null
+          ? _parseDateTime(map['createdAt'])
+          : parsedUpdated,
+      updatedAt: parsedUpdated,
     );
   }
 

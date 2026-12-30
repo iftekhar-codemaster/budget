@@ -424,7 +424,13 @@ export class FakePgPool implements QueryablePool {
           return { rows: [], rowCount: 0 };
         }
         const prev = db.wallets[existingIdx];
-        const updated: QueryRow = { ...row, created_at: prev.created_at, updated_at: now };
+        const updated: QueryRow = {
+          ...row,
+          created_at: sql.includes("created_at = now()")
+              ? now
+              : prev.created_at,
+          updated_at: now,
+        };
         db.wallets[existingIdx] = updated;
         return { rows: [structuredClone(updated) as T], rowCount: 1 };
       }
