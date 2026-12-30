@@ -21,9 +21,16 @@ import '../../../domain/models/contact_person.dart';
 import '../../../domain/models/loan_entry.dart';
 import '../../../domain/models/wallet.dart';
 import '../../../domain/services/ledger_calculator.dart';
+import 'widgets/contact_editor_sheet.dart';
 
 enum _EntryMenuAction {
   dispute,
+  delete,
+}
+
+enum _ContactHeaderAction {
+  edit,
+  togglePin,
   delete,
 }
 
@@ -128,6 +135,123 @@ class ContactLedgerScreen extends ConsumerWidget {
             ),
             icon: const Icon(Icons.share_rounded),
           ),
+          PopupMenuButton<_ContactHeaderAction>(
+            tooltip: 'Contact options',
+            onSelected: (action) async {
+              switch (action) {
+                case _ContactHeaderAction.edit:
+                  await ContactEditorSheet.show(
+                    context,
+                    uid: uid,
+                    contact: contact,
+                    clearFloatingNav: false,
+                  );
+                case _ContactHeaderAction.togglePin:
+                  final messenger = ScaffoldMessenger.maybeOf(context);
+                  final nextPinned = !contact.isPinned;
+                  await ref.read(contactRepositoryProvider).togglePin(
+                        uid: uid,
+                        contactId: contact.id,
+                        isPinned: nextPinned,
+                      );
+                  if (messenger != null) {
+                    AppToast.showWithMessenger(
+                      messenger,
+                      message: nextPinned
+                          ? 'Pinned ${contact.displayName} to Home'
+                          : 'Unpinned ${contact.displayName}',
+                      clearFloatingNav: false,
+                    );
+                  }
+                case _ContactHeaderAction.delete:
+                  await showDeleteContactDialog(
+                    context,
+                    ref,
+                    uid: uid,
+                    contact: contact,
+                    netBalancePaisa: netPaisa,
+                    activeEntryCount: entries.length,
+                    pendingResolutionCount: pendingForContact.length,
+                    popRouteOnSuccess: true,
+                    clearFloatingNav: false,
+                    onSettleShortcut: netPaisa != 0
+                        ? () => _showSettleUpSheet(
+                              context: context,
+                              ref: ref,
+                              uid: uid,
+                              contact: contact,
+                              netPaisa: netPaisa,
+                              wallets: wallets,
+                            )
+                        : null,
+                    settleShortcutLabel: 'Settle Up',
+                  );
+              }
+            },
+            itemBuilder: (menuContext) => [
+              const PopupMenuItem<_ContactHeaderAction>(
+                value: _ContactHeaderAction.edit,
+                child: Row(
+                  children: [
+                    Icon(Icons.edit_outlined, size: 18),
+                    SizedBox(width: 10),
+                    Flexible(
+                      child: Text(
+                        'Edit Contact',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              PopupMenuItem<_ContactHeaderAction>(
+                value: _ContactHeaderAction.togglePin,
+                child: Row(
+                  children: [
+                    Icon(
+                      contact.isPinned
+                          ? Icons.star_outline_rounded
+                          : Icons.star_rounded,
+                      size: 18,
+                    ),
+                    const SizedBox(width: 10),
+                    Flexible(
+                      child: Text(
+                        contact.isPinned ? 'Unpin Contact' : 'Pin Contact',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              PopupMenuItem<_ContactHeaderAction>(
+                value: _ContactHeaderAction.delete,
+                child: Row(
+                  children: [
+                    Icon(
+                      Icons.delete_outline_rounded,
+                      size: 18,
+                      color: deboColor,
+                    ),
+                    const SizedBox(width: 10),
+                    Flexible(
+                      child: Text(
+                        'Delete Contact',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: AppTheme.textStyle(
+                          fontWeight: FontWeight.w600,
+                          color: deboColor,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
         ],
       ),
       body: Center(
@@ -195,46 +319,53 @@ class ContactLedgerScreen extends ConsumerWidget {
                               ],
                             ),
                           ),
-                          SmoothSizeSwitcher(
-                            alignment: Alignment.centerRight,
-                            child: netPaisa == 0
-                                ? const SizedBox.shrink(
-                                    key: ValueKey<String>('settle_up_hidden'),
-                                  )
-                                : Padding(
-                                    key: const ValueKey<String>(
-                                      'settle_up_visible',
-                                    ),
-                                    padding: const EdgeInsets.only(left: 12),
-                                    child: PressScale(
-                                      child: FilledButton.icon(
-                                        style: FilledButton.styleFrom(
-                                          backgroundColor: isDark
-                                              ? AppColors.indigoStart
-                                              : AppColors.obsidian,
-                                          foregroundColor: Colors.white,
-                                          shape: const StadiumBorder(),
-                                          padding: const EdgeInsets.symmetric(
-                                            horizontal: 16,
-                                            vertical: 12,
+                          Flexible(
+                            child: SmoothSizeSwitcher(
+                              alignment: Alignment.centerRight,
+                              child: netPaisa == 0
+                                  ? const SizedBox.shrink(
+                                      key: ValueKey<String>('settle_up_hidden'),
+                                    )
+                                  : Padding(
+                                      key: const ValueKey<String>(
+                                        'settle_up_visible',
+                                      ),
+                                      padding: const EdgeInsets.only(left: 12),
+                                      child: FittedBox(
+                                        fit: BoxFit.scaleDown,
+                                        alignment: Alignment.centerRight,
+                                        child: PressScale(
+                                          child: FilledButton.icon(
+                                            style: FilledButton.styleFrom(
+                                              backgroundColor: isDark
+                                                  ? AppColors.indigoStart
+                                                  : AppColors.obsidian,
+                                              foregroundColor: Colors.white,
+                                              shape: const StadiumBorder(),
+                                              padding:
+                                                  const EdgeInsets.symmetric(
+                                                horizontal: 16,
+                                                vertical: 12,
+                                              ),
+                                            ),
+                                            onPressed: () => _showSettleUpSheet(
+                                              context: context,
+                                              ref: ref,
+                                              uid: uid,
+                                              contact: contact,
+                                              netPaisa: netPaisa,
+                                              wallets: wallets,
+                                            ),
+                                            icon: const Icon(
+                                              Icons.done_all_rounded,
+                                              size: 18,
+                                            ),
+                                            label: const Text('Settle Up'),
                                           ),
                                         ),
-                                        onPressed: () => _showSettleUpSheet(
-                                          context: context,
-                                          ref: ref,
-                                          uid: uid,
-                                          contact: contact,
-                                          netPaisa: netPaisa,
-                                          wallets: wallets,
-                                        ),
-                                        icon: const Icon(
-                                          Icons.done_all_rounded,
-                                          size: 18,
-                                        ),
-                                        label: const Text('Settle Up'),
                                       ),
                                     ),
-                                  ),
+                            ),
                           ),
                         ],
                       ),
@@ -253,6 +384,15 @@ class ContactLedgerScreen extends ConsumerWidget {
                             backgroundColor: syncBg,
                             foregroundColor: syncFg,
                           ),
+                          if (contact.roleTag != null &&
+                              contact.roleTag!.trim().isNotEmpty)
+                            _MetaBadge(
+                              icon: Icons.label_outline_rounded,
+                              label: contact.roleTag!,
+                              backgroundColor:
+                                  AppColors.surfaceContainerFor(brightness),
+                              foregroundColor: theme.colorScheme.onSurface,
+                            ),
                           if (contact.shortCode != null)
                             _MetaBadge(
                               icon: Icons.tag_rounded,
@@ -260,6 +400,36 @@ class ContactLedgerScreen extends ConsumerWidget {
                               backgroundColor:
                                   AppColors.surfaceContainerFor(brightness),
                               foregroundColor: theme.colorScheme.onSurface,
+                            ),
+                          if (contact.phoneNormalized != null &&
+                              contact.phoneNormalized!.isNotEmpty)
+                            _MetaBadge(
+                              icon: Icons.phone_outlined,
+                              label: contact.phoneNormalized!,
+                              backgroundColor:
+                                  AppColors.surfaceContainerFor(brightness),
+                              foregroundColor:
+                                  theme.colorScheme.onSurfaceVariant,
+                            ),
+                          if (contact.bkashNumber != null &&
+                              contact.bkashNumber!.isNotEmpty)
+                            _MetaBadge(
+                              icon: Icons.account_balance_wallet_outlined,
+                              label: 'bKash: ${contact.bkashNumber!}',
+                              backgroundColor:
+                                  AppColors.surfaceContainerFor(brightness),
+                              foregroundColor:
+                                  theme.colorScheme.onSurfaceVariant,
+                            ),
+                          if (contact.nagadNumber != null &&
+                              contact.nagadNumber!.isNotEmpty)
+                            _MetaBadge(
+                              icon: Icons.payments_outlined,
+                              label: 'Nagad: ${contact.nagadNumber!}',
+                              backgroundColor:
+                                  AppColors.surfaceContainerFor(brightness),
+                              foregroundColor:
+                                  theme.colorScheme.onSurfaceVariant,
                             ),
                           _MetaBadge(
                             icon: Icons.receipt_long_rounded,
@@ -1343,12 +1513,16 @@ class _MetaBadge extends StatelessWidget {
         children: [
           Icon(icon, size: 12, color: foregroundColor),
           const SizedBox(width: 4),
-          Text(
-            label,
-            style: AppTheme.textStyle(
-              fontSize: 11,
-              fontWeight: FontWeight.w700,
-              color: foregroundColor,
+          Flexible(
+            child: Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: AppTheme.textStyle(
+                fontSize: 11,
+                fontWeight: FontWeight.w700,
+                color: foregroundColor,
+              ),
             ),
           ),
         ],

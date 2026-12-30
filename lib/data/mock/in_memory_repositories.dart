@@ -15,6 +15,7 @@ import '../../domain/repositories/budget_repository.dart';
 import '../../domain/repositories/contact_repository.dart';
 import '../../domain/repositories/loan_repository.dart';
 import '../../domain/repositories/wallet_repository.dart';
+import '../../domain/services/ledger_calculator.dart';
 import 'hostel_seed_data.dart';
 
 /// Shared reactive in-memory store implementing all 5 domain repositories.
@@ -450,6 +451,95 @@ class InMemoryHostelStore
     final idx = _contacts.indexWhere((c) => c.id == contactId);
     if (idx == -1) return;
     _contacts[idx] = _contacts[idx].copyWith(isPinned: isPinned);
+    _emitContacts();
+  }
+
+  @override
+  Future<ContactPerson> updateContact({
+    required String uid,
+    required String contactId,
+    required String displayName,
+    String? phone,
+    String? bkashNumber,
+    String? nagadNumber,
+    String? roleTag,
+    bool? isPinned,
+  }) async {
+    final trimmedName = displayName.trim();
+    if (trimmedName.isEmpty || trimmedName.length > 80) {
+      throw ArgumentError('Contact display name must be 1 to 80 characters.');
+    }
+    final trimmedRole = roleTag?.trim();
+    final cleanedRole =
+        (trimmedRole == null || trimmedRole.isEmpty) ? null : trimmedRole;
+    if (cleanedRole != null && cleanedRole.length > 40) {
+      throw ArgumentError('Role tag must be 40 characters or fewer.');
+    }
+
+    final idx = _contacts.indexWhere((c) => c.id == contactId);
+    if (idx == -1) {
+      throw StateError('Contact not found.');
+    }
+    final existing = _contacts[idx];
+    final ContactPerson updated;
+    if (existing.isSyncedAppUser) {
+      updated = existing.copyWith(
+        roleTag: cleanedRole,
+        clearRoleTag: cleanedRole == null,
+        isPinned: isPinned ?? existing.isPinned,
+      );
+    } else {
+      final normalizedPhone = IdGenerator.normalizeBdPhone(phone);
+      final normalizedBkash = IdGenerator.normalizeBdPhone(bkashNumber);
+      final normalizedNagad = IdGenerator.normalizeBdPhone(nagadNumber);
+      updated = existing.copyWith(
+        displayName: trimmedName,
+        phoneNormalized: normalizedPhone,
+        clearPhone: normalizedPhone == null,
+        bkashNumber: normalizedBkash,
+        clearBkashNumber: normalizedBkash == null,
+        nagadNumber: normalizedNagad,
+        clearNagadNumber: normalizedNagad == null,
+        roleTag: cleanedRole,
+        clearRoleTag: cleanedRole == null,
+        isPinned: isPinned ?? existing.isPinned,
+      );
+    }
+    _contacts[idx] = updated;
+    _emitContacts();
+    return updated;
+  }
+
+  @override
+  Future<void> deleteContact({
+    required String uid,
+    required String contactId,
+  }) async {
+    final idx = _contacts.indexWhere((c) => c.id == contactId);
+    if (idx == -1) return;
+    final contact = _contacts[idx];
+
+    var net = 0;
+    var pendingCount = 0;
+    for (final entry in _loans) {
+      if (entry.isDeleted) continue;
+      if (!LedgerCalculator.entryBelongsToContact(entry, contact)) continue;
+      net += entry.signedDeltaForViewer(uid);
+      if (entry.needsWalletResolutionFor(uid)) {
+        pendingCount++;
+      }
+    }
+    if (net != 0 || pendingCount > 0) {
+      throw StateError(
+        'Settle the remaining balance and resolve pending entries before deleting this contact.',
+      );
+    }
+
+    _contacts.removeAt(idx);
+    if (!contact.isSyncedAppUser) {
+      _loans.removeWhere((e) => !e.isSharedSynced && e.contactId == contact.id);
+      _emitLoans();
+    }
     _emitContacts();
   }
 

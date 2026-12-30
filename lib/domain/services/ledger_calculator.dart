@@ -221,6 +221,7 @@ class LedgerCalculator {
           lastActivity = entry.occurredAt;
         }
       }
+      if (net == 0 && pendingCount == 0) continue;
       if (net > 0) {
         totalPabo += net;
       } else if (net < 0) {

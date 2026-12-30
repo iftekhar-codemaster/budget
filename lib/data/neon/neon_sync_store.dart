@@ -335,6 +335,7 @@ class NeonSyncStore
     return switch (item.method) {
       'PUT' => _apiClient.putJson(item.path, item.body),
       'PATCH' => _apiClient.patchJson(item.path, item.body),
+      'DELETE' => _apiClient.deleteJson(item.path),
       _ => _apiClient.postJson(item.path, item.body),
     };
   }
@@ -1253,6 +1254,166 @@ class NeonSyncStore
       body: <String, dynamic>{'isPinned': isPinned},
       mutationId: 'pin_${contactId}_${_uuid.v4()}',
     );
+  }
+
+  @override
+  Future<ContactPerson> updateContact({
+    required String uid,
+    required String contactId,
+    required String displayName,
+    String? phone,
+    String? bkashNumber,
+    String? nagadNumber,
+    String? roleTag,
+    bool? isPinned,
+  }) async {
+    final trimmedName = displayName.trim();
+    if (trimmedName.isEmpty || trimmedName.length > 80) {
+      throw ArgumentError('Contact display name must be 1 to 80 characters.');
+    }
+    final trimmedRole = roleTag?.trim();
+    final cleanedRole =
+        (trimmedRole == null || trimmedRole.isEmpty) ? null : trimmedRole;
+    if (cleanedRole != null && cleanedRole.length > 40) {
+      throw ArgumentError('Role tag must be 40 characters or fewer.');
+    }
+
+    final idx = _contacts.indexWhere((c) => c.id == contactId);
+    if (idx == -1) {
+      throw StateError('Contact not found.');
+    }
+    final existing = _contacts[idx];
+    final previousContacts = List<ContactPerson>.from(_contacts);
+
+    final ContactPerson optimistic;
+    final Map<String, dynamic> body;
+    if (existing.isSyncedAppUser) {
+      optimistic = existing.copyWith(
+        roleTag: cleanedRole,
+        clearRoleTag: cleanedRole == null,
+        isPinned: isPinned ?? existing.isPinned,
+      );
+      body = <String, dynamic>{
+        'roleTag': cleanedRole,
+        'isPinned': ?isPinned,
+      };
+    } else {
+      final normalizedPhone = IdGenerator.normalizeBdPhone(phone);
+      final normalizedBkash = IdGenerator.normalizeBdPhone(bkashNumber);
+      final normalizedNagad = IdGenerator.normalizeBdPhone(nagadNumber);
+      optimistic = existing.copyWith(
+        displayName: trimmedName,
+        phoneNormalized: normalizedPhone,
+        clearPhone: normalizedPhone == null,
+        bkashNumber: normalizedBkash,
+        clearBkashNumber: normalizedBkash == null,
+        nagadNumber: normalizedNagad,
+        clearNagadNumber: normalizedNagad == null,
+        roleTag: cleanedRole,
+        clearRoleTag: cleanedRole == null,
+        isPinned: isPinned ?? existing.isPinned,
+      );
+      body = <String, dynamic>{
+        'displayName': trimmedName,
+        'phoneNormalized': normalizedPhone,
+        'bkashNumber': normalizedBkash,
+        'nagadNumber': normalizedNagad,
+        'roleTag': cleanedRole,
+        'isPinned': ?isPinned,
+      };
+    }
+
+    _contacts = _contacts
+        .map((c) => c.id == contactId ? optimistic : c)
+        .toList();
+    _emitAll();
+    await _saveLocalState(uid);
+
+    try {
+      final res = await _sendOrEnqueue(
+        method: 'PATCH',
+        path: '/v1/contacts/${Uri.encodeComponent(contactId)}',
+        body: body,
+        mutationId: 'edit_contact_${contactId}_${_uuid.v4()}',
+      );
+      if (res != null && res['contact'] is Map) {
+        final serverContact = ContactPerson.fromMap(
+          (res['contact'] as Map).cast<String, dynamic>(),
+        );
+        _upsertContact(serverContact);
+        _emitAll();
+        await _saveLocalState(uid);
+        return serverContact;
+      }
+      return optimistic;
+    } on NeonApiException {
+      _contacts = previousContacts;
+      _emitAll();
+      await _saveLocalState(uid);
+      rethrow;
+    } on NeonAuthException {
+      _contacts = previousContacts;
+      _emitAll();
+      await _saveLocalState(uid);
+      rethrow;
+    }
+  }
+
+  @override
+  Future<void> deleteContact({
+    required String uid,
+    required String contactId,
+  }) async {
+    final idx = _contacts.indexWhere((c) => c.id == contactId);
+    if (idx == -1) return;
+    final contact = _contacts[idx];
+
+    var net = 0;
+    var pendingCount = 0;
+    for (final entry in _loans) {
+      if (entry.isDeleted) continue;
+      if (!LedgerCalculator.entryBelongsToContact(entry, contact)) continue;
+      net += entry.signedDeltaForViewer(uid);
+      if (entry.needsWalletResolutionFor(uid)) {
+        pendingCount++;
+      }
+    }
+    if (net != 0 || pendingCount > 0) {
+      throw StateError(
+        'Settle the remaining balance and resolve pending entries before deleting this contact.',
+      );
+    }
+
+    final previousContacts = List<ContactPerson>.from(_contacts);
+    final previousLoans = List<LoanEntry>.from(_loans);
+
+    _contacts = _contacts.where((c) => c.id != contactId).toList();
+    _loans = _loans
+        .where((e) => !LedgerCalculator.entryBelongsToContact(e, contact))
+        .toList();
+    _emitAll();
+    await _saveLocalState(uid);
+
+    try {
+      await _sendOrEnqueue(
+        method: 'DELETE',
+        path: '/v1/contacts/${Uri.encodeComponent(contactId)}',
+        body: const <String, dynamic>{},
+        mutationId: 'del_contact_${contactId}_${_uuid.v4()}',
+      );
+    } on NeonApiException {
+      _contacts = previousContacts;
+      _loans = previousLoans;
+      _emitAll();
+      await _saveLocalState(uid);
+      rethrow;
+    } on NeonAuthException {
+      _contacts = previousContacts;
+      _loans = previousLoans;
+      _emitAll();
+      await _saveLocalState(uid);
+      rethrow;
+    }
   }
 
   // ---------------------------------------------------------------------------

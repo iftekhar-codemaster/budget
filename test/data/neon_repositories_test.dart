@@ -515,6 +515,221 @@ void main() {
       expect(await authClient.hasStoredSession(), isFalse);
       expect(store.currentUserSync, isNull);
     });
+
+    test('updateContact & deleteContact send PATCH/DELETE, roll back on API error, and replay queued DELETE offline', () async {
+      final recordedRequests = <String>[];
+      var isOffline = false;
+      var failNextPatch = false;
+      final nowIso = DateTime.now().toUtc().toIso8601String();
+      final futureExp =
+          DateTime.now().toUtc().add(const Duration(minutes: 10)).millisecondsSinceEpoch ~/
+              1000;
+      final fakeJwt = _makeFakeJwt(expEpochSeconds: futureExp, sub: 'u_khata');
+
+      final mockHttp = MockClient((request) async {
+        recordedRequests.add('${request.method} ${request.url.path}');
+        if (request.url.path.endsWith('/sign-in/email')) {
+          return http.Response(
+            jsonEncode({
+              'user': {
+                'id': 'u_khata',
+                'email': 'khata@hostel.edu.bd',
+                'name': 'Khata Tester',
+              },
+            }),
+            200,
+            headers: {
+              'set-cookie':
+                  '__Secure-neon-auth.session_token=tok_khata; Path=/; HttpOnly; Secure',
+            },
+          );
+        }
+        if (request.url.path.endsWith('/token')) {
+          return http.Response(jsonEncode({'token': fakeJwt}), 200);
+        }
+        if (request.method == 'GET' && request.url.path == '/v1/bootstrap') {
+          return http.Response(
+            jsonEncode({
+              'user': {
+                'uid': 'u_khata',
+                'displayName': 'Khata Tester',
+                'shortCode': 'HMKHT1',
+                'email': 'khata@hostel.edu.bd',
+                'budgetCycleStartDay': 1,
+                'nightlyReminderEnabled': true,
+                'nightlyReminderHour': 22,
+                'nightlyReminderMinute': 30,
+                'onboardingCompleted': true,
+              },
+              'wallets': const <Object>[],
+              'transactions': const <Object>[],
+              'contacts': [
+                {
+                  'id': 'c_local_1',
+                  'displayName': 'Tong Mama',
+                  'phoneNormalized': '01711000111',
+                  'bkashNumber': null,
+                  'nagadNumber': null,
+                  'isPinned': false,
+                  'linkedUid': null,
+                  'connectionId': null,
+                  'shortCode': null,
+                  'roleTag': 'Shop',
+                  'createdAt': nowIso,
+                },
+                {
+                  'id': 'c_local_2',
+                  'displayName': 'Canteen Bhai',
+                  'phoneNormalized': null,
+                  'bkashNumber': null,
+                  'nagadNumber': null,
+                  'isPinned': false,
+                  'linkedUid': null,
+                  'connectionId': null,
+                  'shortCode': null,
+                  'roleTag': null,
+                  'createdAt': nowIso,
+                },
+              ],
+              'sharedLoans': const <Object>[],
+              'localLoans': [
+                {
+                  'id': 'loan_unsettled',
+                  'contactId': 'c_local_2',
+                  'isSharedSynced': false,
+                  'participantIds': const ['u_khata'],
+                  'lenderId': 'u_khata',
+                  'borrowerId': 'local:c_local_2',
+                  'createdByUid': 'u_khata',
+                  'entryType': 'loan',
+                  'amountPaisa': 5000,
+                  'note': 'Samosa',
+                  'isDisputed': false,
+                  'isDeleted': false,
+                  'occurredAt': nowIso,
+                  'createdAt': nowIso,
+                  'updatedAt': nowIso,
+                },
+              ],
+              'budgetPlans': const <Object>[],
+            }),
+            200,
+          );
+        }
+        if (isOffline) {
+          throw Exception('Simulated offline network failure');
+        }
+        if (request.method == 'PATCH' && request.url.path == '/v1/contacts/c_local_1') {
+          if (failNextPatch) {
+            failNextPatch = false;
+            return http.Response(jsonEncode({'error': 'Bad request'}), 400);
+          }
+          final body = jsonDecode(request.body) as Map<String, dynamic>;
+          return http.Response(
+            jsonEncode({
+              'contact': {
+                'id': 'c_local_1',
+                'displayName': body['displayName'],
+                'phoneNormalized': body['phoneNormalized'],
+                'bkashNumber': body['bkashNumber'],
+                'nagadNumber': body['nagadNumber'],
+                'isPinned': body['isPinned'] ?? false,
+                'linkedUid': null,
+                'connectionId': null,
+                'shortCode': null,
+                'roleTag': body['roleTag'],
+                'createdAt': nowIso,
+              },
+            }),
+            200,
+          );
+        }
+        if (request.method == 'DELETE' && request.url.path == '/v1/contacts/c_local_1') {
+          return http.Response(
+            jsonEncode({'deleted': true, 'id': 'c_local_1'}),
+            200,
+          );
+        }
+        return http.Response(jsonEncode({'ok': true}), 200);
+      });
+
+      final authClient = NeonAuthClient(
+        httpClient: mockHttp,
+        authBaseUrl: 'https://auth.example.test/neondb/auth',
+        authOrigin: 'https://api.example.test',
+      );
+      final apiClient = NeonApiClient(
+        authClient: authClient,
+        httpClient: mockHttp,
+        apiBaseUrl: 'https://api.example.test',
+      );
+      final store = NeonSyncStore(
+        authClient: authClient,
+        apiClient: apiClient,
+      );
+
+      await store.signInWithEmail(
+        email: 'khata@hostel.edu.bd',
+        password: 'password123',
+      );
+
+      // 1) Rollback on online PATCH 400
+      failNextPatch = true;
+      await expectLater(
+        () => store.updateContact(
+          uid: 'u_khata',
+          contactId: 'c_local_1',
+          displayName: 'Should Rollback',
+        ),
+        throwsA(isA<NeonApiException>()),
+      );
+      expect(
+        (await store.watchContacts('u_khata').first)
+            .firstWhere((c) => c.id == 'c_local_1')
+            .displayName,
+        'Tong Mama',
+      );
+
+      // 2) Online PATCH succeeds
+      final updated = await store.updateContact(
+        uid: 'u_khata',
+        contactId: 'c_local_1',
+        displayName: 'Tong Mama Gate 2',
+        phone: '+8801811223344',
+        bkashNumber: '',
+        roleTag: 'Tong / Shop',
+        isPinned: true,
+      );
+      expect(updated.displayName, 'Tong Mama Gate 2');
+      expect(updated.phoneNormalized, '01811223344');
+      expect(updated.isPinned, isTrue);
+      expect(recordedRequests, contains('PATCH /v1/contacts/c_local_1'));
+
+      // 3) Unsettled contact delete blocked locally
+      await expectLater(
+        () => store.deleteContact(uid: 'u_khata', contactId: 'c_local_2'),
+        throwsStateError,
+      );
+
+      // 4) Offline DELETE queues mutation & replays as HTTP DELETE when back online
+      recordedRequests.clear();
+      isOffline = true;
+      await store.deleteContact(uid: 'u_khata', contactId: 'c_local_1');
+      expect(
+        (await store.watchContacts('u_khata').first).any((c) => c.id == 'c_local_1'),
+        isFalse,
+      );
+      final offlineStatus = await store.watchSyncStatus().first;
+      expect(offlineStatus.state, SyncState.offlinePending);
+      expect(offlineStatus.pendingMutations, 1);
+
+      // Go back online and flush queue -> must replay as DELETE (not POST!)
+      isOffline = false;
+      recordedRequests.clear();
+      await store.syncNow();
+      expect(recordedRequests, contains('DELETE /v1/contacts/c_local_1'));
+      expect(recordedRequests, isNot(contains('POST /v1/contacts/c_local_1')));
+    });
   });
 
   group('Domain & Theme Persistence Upgrades', () {

@@ -32,4 +32,29 @@ abstract class ContactRepository {
     required String contactId,
     required bool isPinned,
   });
+
+  /// Updates editable profile metadata for an existing contact.
+  ///
+  /// - For offline contacts (`!isSyncedAppUser`), updates all provided fields.
+  /// - For synced contacts (`isSyncedAppUser`), updates only `roleTag` and
+  ///   `isPinned` while preserving live-synced profile & identity fields.
+  Future<ContactPerson> updateContact({
+    required String uid,
+    required String contactId,
+    required String displayName,
+    String? phone,
+    String? bkashNumber,
+    String? nagadNumber,
+    String? roleTag,
+    bool? isPinned,
+  });
+
+  /// Deletes a contact from the user's Khata list.
+  ///
+  /// Throws [StateError] if the contact has a non-zero net balance or any
+  /// unresolved pending counterparty entries.
+  Future<void> deleteContact({
+    required String uid,
+    required String contactId,
+  });
 }

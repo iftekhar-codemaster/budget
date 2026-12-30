@@ -1247,6 +1247,26 @@ class _ThrowingContactRepository implements ContactRepository {
     required String contactId,
     required bool isPinned,
   }) async {}
+
+  @override
+  Future<ContactPerson> updateContact({
+    required String uid,
+    required String contactId,
+    required String displayName,
+    String? phone,
+    String? bkashNumber,
+    String? nagadNumber,
+    String? roleTag,
+    bool? isPinned,
+  }) async =>
+      throw errorToThrow;
+
+  @override
+  Future<void> deleteContact({
+    required String uid,
+    required String contactId,
+  }) async =>
+      throw errorToThrow;
 }
 
 class _ThrowingUpdateService extends AppUpdateService {

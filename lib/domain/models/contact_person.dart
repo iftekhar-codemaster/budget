@@ -55,25 +55,32 @@ class ContactPerson {
   ContactPerson copyWith({
     String? displayName,
     String? phoneNormalized,
+    bool clearPhone = false,
     String? bkashNumber,
+    bool clearBkashNumber = false,
     String? nagadNumber,
+    bool clearNagadNumber = false,
     bool? isPinned,
     String? linkedUid,
     String? connectionId,
     String? shortCode,
     String? roleTag,
+    bool clearRoleTag = false,
   }) {
     return ContactPerson(
       id: id,
       displayName: displayName ?? this.displayName,
-      phoneNormalized: phoneNormalized ?? this.phoneNormalized,
-      bkashNumber: bkashNumber ?? this.bkashNumber,
-      nagadNumber: nagadNumber ?? this.nagadNumber,
+      phoneNormalized:
+          clearPhone ? null : (phoneNormalized ?? this.phoneNormalized),
+      bkashNumber:
+          clearBkashNumber ? null : (bkashNumber ?? this.bkashNumber),
+      nagadNumber:
+          clearNagadNumber ? null : (nagadNumber ?? this.nagadNumber),
       isPinned: isPinned ?? this.isPinned,
       linkedUid: linkedUid ?? this.linkedUid,
       connectionId: connectionId ?? this.connectionId,
       shortCode: shortCode ?? this.shortCode,
-      roleTag: roleTag ?? this.roleTag,
+      roleTag: clearRoleTag ? null : (roleTag ?? this.roleTag),
       createdAt: createdAt,
     );
   }

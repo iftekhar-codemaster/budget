@@ -10,12 +10,12 @@ class AppBuildInfo {
 
   static const String version = String.fromEnvironment(
     'APP_VERSION',
-    defaultValue: '1.7.0',
+    defaultValue: '1.7.1',
   );
 
   static const int buildNumber = int.fromEnvironment(
     'APP_BUILD_NUMBER',
-    defaultValue: 9,
+    defaultValue: 10,
   );
 
   static const String githubRepo = 'itxiftekhar/budget';

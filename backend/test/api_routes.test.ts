@@ -899,4 +899,369 @@ describe("HisabMate Hono API — All 18 Endpoints & Invariants", () => {
     assert.equal(aliceInB.displayName, "Alice Updated");
     assert.equal(aliceInB.bkashNumber, "01711223344");
   });
+
+  it("PATCH /v1/contacts/:id updates offline contacts, normalizes BD phones, clears nullable fields, and preserves synced profile fields", async () => {
+    const { req } = makeTestHarness();
+    await req("GET", "/v1/bootstrap", "token-a");
+    await req("GET", "/v1/bootstrap", "token-b");
+
+    // Create offline contact
+    const createRes = await req("POST", "/v1/contacts/offline", "token-a", {
+      id: "c_tong_edit",
+      displayName: "Tong Mama",
+      phoneNormalized: "+8801711000111",
+      bkashNumber: "01711000222",
+      roleTag: "Shop",
+      isPinned: false,
+    });
+    assert.equal(createRes.status, 201);
+
+    // Update offline contact with BD normalization and Nagad
+    const editRes = await req("PATCH", "/v1/contacts/c_tong_edit", "token-a", {
+      displayName: "Tong Mama Gate 2",
+      phoneNormalized: "+8801811223344",
+      bkashNumber: "",
+      nagadNumber: "+8801911223344",
+      roleTag: "Tong / Shop",
+      isPinned: true,
+    });
+    assert.equal(editRes.status, 200);
+    const updated = editRes.json.contact as Record<string, unknown>;
+    assert.equal(updated.displayName, "Tong Mama Gate 2");
+    assert.equal(updated.phoneNormalized, "01811223344");
+    assert.equal(updated.bkashNumber, null);
+    assert.equal(updated.nagadNumber, "01911223344");
+    assert.equal(updated.roleTag, "Tong / Shop");
+    assert.equal(updated.isPinned, true);
+
+    // Clear optional fields explicitly to null
+    const clearRes = await req("PATCH", "/v1/contacts/c_tong_edit", "token-a", {
+      phoneNormalized: null,
+      nagadNumber: null,
+      roleTag: null,
+    });
+    assert.equal(clearRes.status, 200);
+    const cleared = clearRes.json.contact as Record<string, unknown>;
+    assert.equal(cleared.phoneNormalized, null);
+    assert.equal(cleared.nagadNumber, null);
+    assert.equal(cleared.roleTag, null);
+
+    // Validation & authorization errors
+    const badName = await req("PATCH", "/v1/contacts/c_tong_edit", "token-a", {
+      displayName: "   ",
+    });
+    assert.equal(badName.status, 400);
+    const nonOwner = await req("PATCH", "/v1/contacts/c_tong_edit", "token-b", {
+      displayName: "Hijack",
+    });
+    assert.equal(nonOwner.status, 404);
+    const missing = await req("PATCH", "/v1/contacts/does_not_exist", "token-a", {
+      displayName: "Ghost",
+    });
+    assert.equal(missing.status, 404);
+
+    // Synced contact: only roleTag & isPinned update; live profile fields stay intact
+    const linkRes = await req("POST", "/v1/contacts/link", "token-a", {
+      targetUid: UID_B,
+      isPinned: true,
+    });
+    assert.equal(linkRes.status, 200);
+    const syncedId = (linkRes.json.contact as Record<string, unknown>).id as string;
+    const originalSyncedName = (linkRes.json.contact as Record<string, unknown>)
+      .displayName as string;
+
+    const syncedPatch = await req(
+      "PATCH",
+      `/v1/contacts/${encodeURIComponent(syncedId)}`,
+      "token-a",
+      {
+        displayName: "Attempted Override",
+        roleTag: "Room 402",
+        isPinned: false,
+      },
+    );
+    assert.equal(syncedPatch.status, 200);
+    const patchedSynced = syncedPatch.json.contact as Record<string, unknown>;
+    assert.equal(patchedSynced.displayName, originalSyncedName);
+    assert.equal(patchedSynced.roleTag, "Room 402");
+    assert.equal(patchedSynced.isPinned, false);
+
+    // Survives subsequent bootstrap
+    const bootA = await req("GET", "/v1/bootstrap", "token-a");
+    const syncedAfterBoot = (
+      bootA.json.contacts as Array<Record<string, unknown>>
+    ).find((c) => c.id === syncedId);
+    assert.ok(syncedAfterBoot);
+    assert.equal(syncedAfterBoot.roleTag, "Room 402");
+    assert.equal(syncedAfterBoot.isPinned, false);
+    assert.equal(syncedAfterBoot.displayName, originalSyncedName);
+  });
+
+  it("DELETE /v1/contacts/:id enforces 409 unsettled/pending guard, cascades loans, and prevents bootstrap auto-heal", async () => {
+    const { req } = makeTestHarness();
+    const bootA0 = await req("GET", "/v1/bootstrap", "token-a");
+    await req("GET", "/v1/bootstrap", "token-b");
+    const walletIdA = (
+      bootA0.json.wallets as Array<Record<string, unknown>>
+    )[0].id as string;
+
+    // 1. Offline contact with active unsettled loan -> 409 Conflict
+    await req("POST", "/v1/contacts/offline", "token-a", {
+      id: "c_offline_del",
+      displayName: "Canteen Bhai",
+    });
+    const localLoanRes = await req("POST", "/v1/loans", "token-a", {
+      id: "loan_local_1",
+      contactId: "c_offline_del",
+      isLending: true,
+      amountPaisa: 5000,
+      note: "Tea",
+      walletId: walletIdA,
+      occurredAt: "2026-04-01T10:00:00.000Z",
+    });
+    assert.equal(localLoanRes.status, 201);
+
+    const blockedOffline = await req(
+      "DELETE",
+      "/v1/contacts/c_offline_del",
+      "token-a",
+    );
+    assert.equal(blockedOffline.status, 409);
+
+    // Non-owner delete -> 404
+    const wrongOwner = await req(
+      "DELETE",
+      "/v1/contacts/c_offline_del",
+      "token-b",
+    );
+    assert.equal(wrongOwner.status, 404);
+
+    // Repay offline loan so net == 0
+    const repayOffline = await req("POST", "/v1/loans/repay", "token-a", {
+      id: "repay_local_1",
+      contactId: "c_offline_del",
+      isReceiving: true,
+      isFullSettlement: true,
+      amountPaisa: 5000,
+      walletId: walletIdA,
+      note: "Settled",
+      occurredAt: "2026-04-01T12:00:00.000Z",
+    });
+    assert.equal(repayOffline.status, 201);
+
+    const bootBeforeDel = await req("GET", "/v1/bootstrap", "token-a");
+    const txCountBefore = (
+      bootBeforeDel.json.transactions as Array<unknown>
+    ).length;
+
+    // Now delete succeeds, cascades local_loans, preserves wallet_transactions
+    const delOffline = await req(
+      "DELETE",
+      "/v1/contacts/c_offline_del",
+      "token-a",
+    );
+    assert.equal(delOffline.status, 200);
+    assert.deepEqual(delOffline.json, { deleted: true, id: "c_offline_del" });
+
+    // Repeat delete -> 404
+    const repeatDel = await req(
+      "DELETE",
+      "/v1/contacts/c_offline_del",
+      "token-a",
+    );
+    assert.equal(repeatDel.status, 404);
+
+    const bootAfterOfflineDel = await req("GET", "/v1/bootstrap", "token-a");
+    assert.equal(
+      (bootAfterOfflineDel.json.contacts as Array<Record<string, unknown>>).some(
+        (c) => c.id === "c_offline_del",
+      ),
+      false,
+    );
+    assert.equal(
+      (bootAfterOfflineDel.json.localLoans as Array<Record<string, unknown>>).some(
+        (l) => l.contactId === "c_offline_del",
+      ),
+      false,
+    );
+    assert.equal(
+      (bootAfterOfflineDel.json.transactions as Array<unknown>).length,
+      txCountBefore,
+    );
+
+    // 2. Synced contact: unsettled -> 409; settled with pending resolution -> 409 for counterparty; settled + resolved -> 200 + no bootstrap auto-heal
+    const linkRes = await req("POST", "/v1/contacts/link", "token-a", {
+      targetUid: UID_B,
+    });
+    const syncedIdA = (linkRes.json.contact as Record<string, unknown>)
+      .id as string;
+    const bootB1 = await req("GET", "/v1/bootstrap", "token-b");
+    const syncedIdB = (
+      bootB1.json.contacts as Array<Record<string, unknown>>
+    ).find((c) => c.linkedUid === UID_A)!.id as string;
+
+    const sharedLoan = await req("POST", "/v1/loans", "token-a", {
+      id: "loan_shared_del_1",
+      contactId: syncedIdA,
+      counterpartyUid: UID_B,
+      isLending: true,
+      amountPaisa: 4000,
+      note: "Rickshaw",
+      walletId: walletIdA,
+      occurredAt: "2026-04-02T10:00:00.000Z",
+    });
+    assert.equal(sharedLoan.status, 201);
+
+    // Unsettled balance blocks delete for A
+    const blockedSyncedA = await req(
+      "DELETE",
+      `/v1/contacts/${encodeURIComponent(syncedIdA)}`,
+      "token-a",
+    );
+    assert.equal(blockedSyncedA.status, 409);
+
+    // Repay so net == 0, but B still has pending resolution on both entries
+    const sharedRepay = await req("POST", "/v1/loans/repay", "token-a", {
+      id: "repay_shared_del_1",
+      contactId: syncedIdA,
+      counterpartyUid: UID_B,
+      isReceiving: true,
+      isFullSettlement: true,
+      amountPaisa: 4000,
+      walletId: walletIdA,
+      note: "Returned",
+      occurredAt: "2026-04-02T12:00:00.000Z",
+    });
+    assert.equal(sharedRepay.status, 201);
+
+    // B still has pending counterparty resolutions -> 409 for B
+    const blockedPendingB = await req(
+      "DELETE",
+      `/v1/contacts/${encodeURIComponent(syncedIdB)}`,
+      "token-b",
+    );
+    assert.equal(blockedPendingB.status, 409);
+
+    // Resolve B's pending entries via dismiss
+    await req("POST", "/v1/loans/loan_shared_del_1/resolve", "token-b", {
+      resolution: "dismissed",
+    });
+    await req("POST", "/v1/loans/repay_shared_del_1/resolve", "token-b", {
+      resolution: "dismissed",
+    });
+
+    // Now B can delete the settled & resolved synced contact
+    const delSyncedB = await req(
+      "DELETE",
+      `/v1/contacts/${encodeURIComponent(syncedIdB)}`,
+      "token-b",
+    );
+    assert.equal(delSyncedB.status, 200);
+    assert.deepEqual(delSyncedB.json, { deleted: true, id: syncedIdB });
+
+    // Subsequent bootstrap for BOTH A and B must NOT auto-heal/resurrect the contact or shared loans
+    const bootAAfter = await req("GET", "/v1/bootstrap", "token-a");
+    const bootBAfter = await req("GET", "/v1/bootstrap", "token-b");
+    assert.equal(
+      (bootAAfter.json.contacts as Array<Record<string, unknown>>).some(
+        (c) => c.linkedUid === UID_B,
+      ),
+      false,
+    );
+    assert.equal(
+      (bootBAfter.json.contacts as Array<Record<string, unknown>>).some(
+        (c) => c.linkedUid === UID_A,
+      ),
+      false,
+    );
+    assert.equal(
+      (bootAAfter.json.sharedLoans as Array<Record<string, unknown>>).some(
+        (l) => l.id === "loan_shared_del_1",
+      ),
+      false,
+    );
+  });
+
+  it("DELETE /v1/contacts/:id succeeds for settled offline contact when sibling has unsettled loan and target has soft-deleted loan", async () => {
+    const { req } = makeTestHarness();
+    const bootA0 = await req("GET", "/v1/bootstrap", "token-a");
+    const walletIdA = (
+      bootA0.json.wallets as Array<Record<string, unknown>>
+    )[0].id as string;
+
+    // Create target offline contact and sibling offline contact
+    const targetRes = await req("POST", "/v1/contacts/offline", "token-a", {
+      id: "c_offline_target",
+      displayName: "Photocopy Mama",
+    });
+    assert.equal(targetRes.status, 201);
+
+    const siblingRes = await req("POST", "/v1/contacts/offline", "token-a", {
+      id: "c_offline_sibling",
+      displayName: "Laundry Bhai",
+    });
+    assert.equal(siblingRes.status, 201);
+
+    // (a) Sibling offline contact has an active unsettled loan
+    const siblingLoan = await req("POST", "/v1/loans", "token-a", {
+      id: "loan_sibling_active",
+      contactId: "c_offline_sibling",
+      isLending: true,
+      amountPaisa: 6000,
+      note: "Laundry",
+      walletId: walletIdA,
+      occurredAt: "2026-04-03T10:00:00.000Z",
+    });
+    assert.equal(siblingLoan.status, 201);
+
+    // (b) Target offline contact has a loan that is then soft-deleted (is_deleted = true)
+    const targetLoan = await req("POST", "/v1/loans", "token-a", {
+      id: "loan_target_softdel",
+      contactId: "c_offline_target",
+      isLending: true,
+      amountPaisa: 3000,
+      note: "Mistaken entry",
+      walletId: walletIdA,
+      occurredAt: "2026-04-03T11:00:00.000Z",
+    });
+    assert.equal(targetLoan.status, 201);
+
+    const softDelRes = await req(
+      "POST",
+      "/v1/loans/loan_target_softdel/delete",
+      "token-a",
+      { isSharedSynced: false },
+    );
+    assert.equal(softDelRes.status, 200);
+
+    // Target contact has net == 0 across active loans -> DELETE must succeed (200 OK)
+    const delTarget = await req(
+      "DELETE",
+      "/v1/contacts/c_offline_target",
+      "token-a",
+    );
+    assert.equal(delTarget.status, 200);
+    assert.deepEqual(delTarget.json, { deleted: true, id: "c_offline_target" });
+
+    // Sibling contact and its unsettled loan remain intact
+    const bootAfter = await req("GET", "/v1/bootstrap", "token-a");
+    assert.equal(
+      (bootAfter.json.contacts as Array<Record<string, unknown>>).some(
+        (c) => c.id === "c_offline_target",
+      ),
+      false,
+    );
+    assert.equal(
+      (bootAfter.json.contacts as Array<Record<string, unknown>>).some(
+        (c) => c.id === "c_offline_sibling",
+      ),
+      true,
+    );
+    assert.equal(
+      (bootAfter.json.localLoans as Array<Record<string, unknown>>).some(
+        (l) => l.id === "loan_sibling_active" && l.isDeleted === false,
+      ),
+      true,
+    );
+  });
 });

@@ -72,3 +72,8 @@ Earlier conversation & environment-restart recovery context (quoted from `/home/
 > 8. Anti-Forgetting Features: 2-Tap Quick-Log Bar (`৳20/৳40/৳50/৳100`), Auto Net-Balance & Partial Settle-Up, WhatsApp/Messenger Receipt Share, Nightly 10 PM Local Reminder.
 > 9. Branding & Theme: HisabMate — Modern Fintech Dark + Light Material 3 Theme.
 > 10. Task Specs in `/home/antigravity/iftekhar-codemaster/budget/docs/tasks/`: `TASK_01_FIREBASE_REPOSITORIES.md` through `TASK_06_AUTH_QR_AND_REMINDERS.md`, governed by `/home/antigravity/iftekhar-codemaster/budget/AGENTS.md`.
+
+## Follow-up — 2026-12-29T18:38:22Z
+Add a delete edit option for Khata (people/contacts )
+
+Context: Repository is `/home/antigravity/iftekhar-codemaster/budget` (HisabMate Flutter app with Neon backend in `backend/` and `lib/data/neon/neon_sync_store.dart`, `lib/features/lending/`).

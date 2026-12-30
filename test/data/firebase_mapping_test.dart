@@ -785,5 +785,46 @@ void main() {
         initialCash,
       );
     });
+
+    test('FirestoreContactRepository.buildContactUpdatePayload validates, normalizes BD phones, clears blanks, and protects synced fields', () {
+      final offlinePayload =
+          FirestoreContactRepository.buildContactUpdatePayload(
+        displayName: '  Tong Mama  ',
+        phone: '+880 1711-223344',
+        bkashNumber: '',
+        nagadNumber: '01811223344',
+        roleTag: '  ',
+        isPinned: true,
+        isSyncedContact: false,
+      );
+      expect(offlinePayload['displayName'], 'Tong Mama');
+      expect(offlinePayload['phoneNormalized'], '01711223344');
+      expect(offlinePayload['bkashNumber'], isNull);
+      expect(offlinePayload['nagadNumber'], '01811223344');
+      expect(offlinePayload['roleTag'], isNull);
+      expect(offlinePayload['isPinned'], isTrue);
+
+      final syncedPayload =
+          FirestoreContactRepository.buildContactUpdatePayload(
+        displayName: 'Ignored Name',
+        phone: '01711223344',
+        bkashNumber: '01711223344',
+        roleTag: 'Room 402',
+        isPinned: false,
+        isSyncedContact: true,
+      );
+      expect(syncedPayload.keys, containsAll(<String>['roleTag', 'isPinned']));
+      expect(syncedPayload.containsKey('displayName'), isFalse);
+      expect(syncedPayload.containsKey('phoneNormalized'), isFalse);
+      expect(syncedPayload['roleTag'], 'Room 402');
+      expect(syncedPayload['isPinned'], isFalse);
+
+      expect(
+        () => FirestoreContactRepository.buildContactUpdatePayload(
+          displayName: '   ',
+        ),
+        throwsArgumentError,
+      );
+    });
   });
 }

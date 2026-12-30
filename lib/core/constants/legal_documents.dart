@@ -119,6 +119,15 @@ class LegalDocuments {
 
   static const List<ChangelogEntry> changelog = <ChangelogEntry>[
     ChangelogEntry(
+      version: 'v1.7.1',
+      date: '2026-12-29',
+      highlights: <String>[
+        'Edit Khata contacts: rename, update phone & role, and pin/unpin from the 3-dot menu or long-press.',
+        'Safely delete Khata contacts: only once they are fully settled, with a 1-tap Settle Up shortcut when a balance is still open.',
+        'Offline-safe: edits and deletes queue on-device and sync automatically when you are back online.',
+      ],
+    ),
+    ChangelogEntry(
       version: 'v1.7.0',
       date: '2026-12-29',
       highlights: <String>[

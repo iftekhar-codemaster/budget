@@ -12,6 +12,13 @@ import '../../../core/widgets/counterparty_resolution_card.dart';
 import '../../../core/widgets/quick_log_sheet.dart';
 import '../../../data/providers/repository_providers.dart';
 import '../../../domain/services/ledger_calculator.dart';
+import 'widgets/contact_editor_sheet.dart';
+
+enum _ContactCardMenuAction {
+  edit,
+  togglePin,
+  delete,
+}
 
 enum _KhataFilter {
   all('All'),
@@ -287,6 +294,35 @@ class _LendingScreenState extends ConsumerState<LendingScreen> {
                                           .isPinned,
                                     );
                               },
+                              onEdit: () => ContactEditorSheet.show(
+                                context,
+                                uid: uid,
+                                contact: filteredContacts[i].contact,
+                                clearFloatingNav: true,
+                              ),
+                              onDelete: () => showDeleteContactDialog(
+                                context,
+                                ref,
+                                uid: uid,
+                                contact: filteredContacts[i].contact,
+                                netBalancePaisa:
+                                    filteredContacts[i].netBalancePaisa,
+                                activeEntryCount:
+                                    filteredContacts[i].activeEntryCount,
+                                pendingResolutionCount:
+                                    filteredContacts[i].pendingResolutionCount,
+                                popRouteOnSuccess: false,
+                                clearFloatingNav: true,
+                                onSettleShortcut: () => context.push(
+                                  '/lending/contact/${filteredContacts[i].contact.id}',
+                                ),
+                                settleShortcutLabel: 'Open Ledger',
+                              ),
+                              onLongPress: () => _showContactActionSheet(
+                                context,
+                                uid: uid,
+                                summary: filteredContacts[i],
+                              ),
                             ),
                           ],
                         ],
@@ -296,6 +332,93 @@ class _LendingScreenState extends ConsumerState<LendingScreen> {
           ),
         ),
       ),
+    );
+  }
+
+  void _showContactActionSheet(
+    BuildContext context, {
+    required String uid,
+    required ContactNetSummary summary,
+  }) {
+    final contact = summary.contact;
+    showModalBottomSheet<void>(
+      context: context,
+      useRootNavigator: true,
+      useSafeArea: true,
+      showDragHandle: true,
+      sheetAnimationStyle: AppMotion.sheetStyle(context),
+      constraints: const BoxConstraints(maxWidth: 560),
+      builder: (sheetContext) {
+        final theme = Theme.of(sheetContext);
+        final deboColor = AppColors.deboFor(theme.brightness);
+        return SafeArea(
+          top: false,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              ListTile(
+                leading: const Icon(Icons.edit_outlined),
+                title: const Text('Edit Contact'),
+                onTap: () {
+                  Navigator.of(sheetContext).pop();
+                  ContactEditorSheet.show(
+                    context,
+                    uid: uid,
+                    contact: contact,
+                    clearFloatingNav: true,
+                  );
+                },
+              ),
+              ListTile(
+                leading: Icon(
+                  contact.isPinned
+                      ? Icons.star_outline_rounded
+                      : Icons.star_rounded,
+                ),
+                title: Text(
+                  contact.isPinned ? 'Unpin Contact' : 'Pin Contact',
+                ),
+                onTap: () {
+                  Navigator.of(sheetContext).pop();
+                  ref.read(contactRepositoryProvider).togglePin(
+                        uid: uid,
+                        contactId: contact.id,
+                        isPinned: !contact.isPinned,
+                      );
+                },
+              ),
+              ListTile(
+                leading: Icon(Icons.delete_outline_rounded, color: deboColor),
+                title: Text(
+                  'Delete Contact',
+                  style: AppTheme.textStyle(
+                    fontWeight: FontWeight.w600,
+                    color: deboColor,
+                  ),
+                ),
+                onTap: () {
+                  Navigator.of(sheetContext).pop();
+                  showDeleteContactDialog(
+                    context,
+                    ref,
+                    uid: uid,
+                    contact: contact,
+                    netBalancePaisa: summary.netBalancePaisa,
+                    activeEntryCount: summary.activeEntryCount,
+                    pendingResolutionCount: summary.pendingResolutionCount,
+                    popRouteOnSuccess: false,
+                    clearFloatingNav: true,
+                    onSettleShortcut: () =>
+                        context.push('/lending/contact/${contact.id}'),
+                    settleShortcutLabel: 'Open Ledger',
+                  );
+                },
+              ),
+              const SizedBox(height: 8),
+            ],
+          ),
+        );
+      },
     );
   }
 
@@ -767,11 +890,17 @@ class _ContactSummaryCard extends StatelessWidget {
     required this.summary,
     required this.onTap,
     required this.onTogglePin,
+    required this.onEdit,
+    required this.onDelete,
+    required this.onLongPress,
   });
 
   final ContactNetSummary summary;
   final VoidCallback onTap;
   final VoidCallback onTogglePin;
+  final VoidCallback onEdit;
+  final VoidCallback onDelete;
+  final VoidCallback onLongPress;
 
   @override
   Widget build(BuildContext context) {
@@ -835,13 +964,14 @@ class _ContactSummaryCard extends StatelessWidget {
         child: InkWell(
           borderRadius: BorderRadius.circular(24),
           onTap: onTap,
+          onLongPress: onLongPress,
           child: Padding(
-            padding: const EdgeInsets.fromLTRB(14, 14, 6, 14),
+            padding: const EdgeInsets.fromLTRB(12, 12, 4, 12),
             child: Row(
               children: [
                 Container(
-                  width: 44,
-                  height: 44,
+                  width: 40,
+                  height: 40,
                   decoration: BoxDecoration(
                     color: avatarBg,
                     shape: BoxShape.circle,
@@ -851,12 +981,12 @@ class _ContactSummaryCard extends StatelessWidget {
                     contact.initials,
                     style: AppTheme.textStyle(
                       fontWeight: FontWeight.w800,
-                      fontSize: 13.5,
+                      fontSize: 13,
                       color: avatarFg,
                     ),
                   ),
                 ),
-                const SizedBox(width: 12),
+                const SizedBox(width: 10),
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -933,9 +1063,9 @@ class _ContactSummaryCard extends StatelessWidget {
                     ],
                   ),
                 ),
-                const SizedBox(width: 8),
+                const SizedBox(width: 6),
                 ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 112),
+                  constraints: const BoxConstraints(maxWidth: 92),
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
                     crossAxisAlignment: CrossAxisAlignment.end,
@@ -949,7 +1079,7 @@ class _ContactSummaryCard extends StatelessWidget {
                               : Money.format(summary.absBalancePaisa),
                           maxLines: 1,
                           style: AppTheme.textStyle(
-                            fontSize: 15.5,
+                            fontSize: 15,
                             fontWeight: FontWeight.w800,
                             fontFeatures: AppColors.tabularFigures,
                             color: accentColor,
@@ -974,6 +1104,11 @@ class _ContactSummaryCard extends StatelessWidget {
                 ),
                 IconButton(
                   tooltip: contact.isPinned ? 'Unpin contact' : 'Pin contact',
+                  padding: EdgeInsets.zero,
+                  constraints: const BoxConstraints(
+                    minWidth: 32,
+                    minHeight: 32,
+                  ),
                   visualDensity: VisualDensity.compact,
                   onPressed: onTogglePin,
                   icon: AnimatedSwitcher(
@@ -994,11 +1129,98 @@ class _ContactSummaryCard extends StatelessWidget {
                           ? Icons.star_rounded
                           : Icons.star_outline_rounded,
                       key: ValueKey<bool>(contact.isPinned),
+                      size: 20,
                       color: contact.isPinned
                           ? warningColor
                           : theme.colorScheme.outline,
                     ),
                   ),
+                ),
+                PopupMenuButton<_ContactCardMenuAction>(
+                  tooltip: 'Contact options',
+                  padding: EdgeInsets.zero,
+                  iconSize: 20,
+                  constraints: const BoxConstraints(minWidth: 168),
+                  icon: Icon(
+                    Icons.more_vert_rounded,
+                    size: 20,
+                    color: theme.colorScheme.onSurfaceVariant,
+                  ),
+                  onSelected: (action) {
+                    switch (action) {
+                      case _ContactCardMenuAction.edit:
+                        onEdit();
+                      case _ContactCardMenuAction.togglePin:
+                        onTogglePin();
+                      case _ContactCardMenuAction.delete:
+                        onDelete();
+                    }
+                  },
+                  itemBuilder: (menuContext) => [
+                    const PopupMenuItem<_ContactCardMenuAction>(
+                      value: _ContactCardMenuAction.edit,
+                      child: Row(
+                        children: [
+                          Icon(Icons.edit_outlined, size: 18),
+                          SizedBox(width: 10),
+                          Flexible(
+                            child: Text(
+                              'Edit Contact',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    PopupMenuItem<_ContactCardMenuAction>(
+                      value: _ContactCardMenuAction.togglePin,
+                      child: Row(
+                        children: [
+                          Icon(
+                            contact.isPinned
+                                ? Icons.star_outline_rounded
+                                : Icons.star_rounded,
+                            size: 18,
+                          ),
+                          const SizedBox(width: 10),
+                          Flexible(
+                            child: Text(
+                              contact.isPinned
+                                  ? 'Unpin Contact'
+                                  : 'Pin Contact',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    PopupMenuItem<_ContactCardMenuAction>(
+                      value: _ContactCardMenuAction.delete,
+                      child: Row(
+                        children: [
+                          Icon(
+                            Icons.delete_outline_rounded,
+                            size: 18,
+                            color: deboColor,
+                          ),
+                          const SizedBox(width: 10),
+                          Flexible(
+                            child: Text(
+                              'Delete Contact',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: AppTheme.textStyle(
+                                fontWeight: FontWeight.w600,
+                                color: deboColor,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
                 ),
               ],
             ),

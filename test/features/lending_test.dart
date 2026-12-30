@@ -1,5 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'package:hisab_mate/core/theme/app_colors.dart';
@@ -9,9 +10,11 @@ import 'package:hisab_mate/data/mock/hostel_seed_data.dart';
 import 'package:hisab_mate/data/mock/in_memory_repositories.dart';
 import 'package:hisab_mate/data/providers/repository_providers.dart';
 import 'package:hisab_mate/domain/enums/ledger_enums.dart';
+import 'package:hisab_mate/domain/models/contact_person.dart';
 import 'package:hisab_mate/domain/services/ledger_calculator.dart';
 import 'package:hisab_mate/features/lending/presentation/contact_ledger_screen.dart';
 import 'package:hisab_mate/features/lending/presentation/lending_screen.dart';
+import 'package:hisab_mate/features/lending/presentation/widgets/contact_editor_sheet.dart';
 
 void main() {
   group('M3 Lending & 1-on-1 Khata', () {
@@ -500,6 +503,452 @@ void main() {
             isEmpty,
             reason:
                 'Overflow/layout errors at 360x800: ${errors.map((e) => e.exceptionAsString()).join(" | ")}',
+          );
+        }
+      },
+    );
+
+    testWidgets(
+      'LendingScreen edits offline contact, validates inputs, and blocks delete on unsettled contact',
+      (tester) async {
+        final store = InMemoryHostelStore(
+          seedClock: DateTime(2026, 12, 15, 14, 0),
+        );
+        final uid = HostelSeedData.demoUser.uid;
+
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [
+              inMemoryStoreProvider.overrideWithValue(store),
+            ],
+            child: MaterialApp(
+              theme: AppTheme.light,
+              home: const LendingScreen(),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        // Filter to Offline to isolate Tong Mama (Gate-2)
+        await tester.tap(find.text('Offline'));
+        await tester.pumpAndSettle();
+        await tester.scrollUntilVisible(
+          find.text('Tong Mama (Gate-2)'),
+          200,
+          scrollable: find.byType(Scrollable).first,
+        );
+        expect(find.text('Tong Mama (Gate-2)'), findsOneWidget);
+
+        // Open Contact options -> Edit Contact
+        await tester.tap(find.byTooltip('Contact options').first);
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Edit Contact'));
+        await tester.pumpAndSettle();
+
+        // Validation: empty display name + malformed BD phone block submission
+        await tester.enterText(
+          find.byKey(const ValueKey<String>('contact_edit_name_field')),
+          '   ',
+        );
+        await tester.enterText(
+          find.byKey(const ValueKey<String>('contact_edit_phone_field')),
+          '12345',
+        );
+        await tester.ensureVisible(find.text('Save Changes'));
+        await tester.tap(find.text('Save Changes'));
+        await tester.pumpAndSettle();
+        expect(find.text('Display name is required'), findsOneWidget);
+        expect(
+          find.text('Enter a valid BD number (e.g. 017XXXXXXXX)'),
+          findsOneWidget,
+        );
+
+        // Enter valid updates and save
+        await tester.enterText(
+          find.byKey(const ValueKey<String>('contact_edit_name_field')),
+          'Tong Mama Gate 3',
+        );
+        await tester.enterText(
+          find.byKey(const ValueKey<String>('contact_edit_role_field')),
+          'Tea Stall',
+        );
+        await tester.enterText(
+          find.byKey(const ValueKey<String>('contact_edit_phone_field')),
+          '+8801811223344',
+        );
+        await tester.enterText(
+          find.byKey(const ValueKey<String>('contact_edit_nagad_field')),
+          '01911223344',
+        );
+        await tester.ensureVisible(find.text('Save Changes'));
+        await tester.tap(find.text('Save Changes'));
+        await tester.pumpAndSettle();
+
+        expect(find.text('Tong Mama Gate 3'), findsOneWidget);
+        final updated = (await store.watchContacts(uid).first)
+            .firstWhere((c) => c.id == 'c_tong_mama');
+        expect(updated.displayName, 'Tong Mama Gate 3');
+        expect(updated.roleTag, 'Tea Stall');
+        expect(updated.phoneNormalized, '01811223344');
+        expect(updated.nagadNumber, '01911223344');
+
+        // Unsettled Tong Mama (-৳30) -> Delete Contact is disabled with warning + Open Ledger shortcut
+        await tester.tap(find.byTooltip('Contact options').first);
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Delete Contact'));
+        await tester.pumpAndSettle();
+
+        expect(find.text('Cannot delete yet'), findsOneWidget);
+        expect(find.text('Open Ledger'), findsOneWidget);
+        final deleteBtn = tester.widget<FilledButton>(
+          find.widgetWithText(FilledButton, 'Delete Contact'),
+        );
+        expect(deleteBtn.onPressed, isNull);
+        await tester.tap(find.text('Cancel'));
+        await tester.pumpAndSettle();
+      },
+    );
+
+    testWidgets(
+      'ContactLedgerScreen edits synced friend tag/pin and safely pops GoRouter on deleting settled contact',
+      (tester) async {
+        final store = InMemoryHostelStore(
+          seedClock: DateTime(2026, 12, 15, 14, 0),
+        );
+        final uid = HostelSeedData.demoUser.uid;
+        final settledOffline = await store.addOfflineContact(
+          uid: uid,
+          displayName: 'Photocopy Uncle',
+          phone: '01711998877',
+          roleTag: 'Print Shop',
+          isPinned: false,
+        );
+
+        final router = GoRouter(
+          initialLocation: '/lending',
+          routes: [
+            GoRoute(
+              path: '/lending',
+              builder: (_, _) => const LendingScreen(),
+              routes: [
+                GoRoute(
+                  path: 'contact/:contactId',
+                  builder: (_, state) => ContactLedgerScreen(
+                    contactId: state.pathParameters['contactId']!,
+                  ),
+                ),
+              ],
+            ),
+          ],
+        );
+        addTearDown(router.dispose);
+
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [
+              inMemoryStoreProvider.overrideWithValue(store),
+            ],
+            child: MaterialApp.router(
+              theme: AppTheme.light,
+              routerConfig: router,
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        // 1) Push synced friend Rakib -> Edit Contact shows read-only banner & updates roleTag
+        router.push('/lending/contact/c_rakib');
+        await tester.pumpAndSettle();
+        expect(find.text('Rakib'), findsOneWidget);
+
+        await tester.tap(find.byTooltip('Contact options'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Edit Contact'));
+        await tester.pumpAndSettle();
+
+        expect(find.textContaining('Synced Friend ·'), findsOneWidget);
+        await tester.enterText(
+          find.byKey(const ValueKey<String>('contact_edit_role_field')),
+          'Room 402 Bestie',
+        );
+        await tester.ensureVisible(find.text('Save Changes'));
+        await tester.tap(find.text('Save Changes'));
+        await tester.pumpAndSettle();
+
+        expect(find.text('Room 402 Bestie'), findsOneWidget);
+        final rakibAfter = (await store.watchContacts(uid).first)
+            .firstWhere((c) => c.id == 'c_rakib');
+        expect(rakibAfter.displayName, 'Rakib');
+        expect(rakibAfter.roleTag, 'Room 402 Bestie');
+
+        // 2) Pop back to /lending, push settled offline contact, delete it -> pops back to /lending
+        router.pop();
+        await tester.pumpAndSettle();
+        router.push('/lending/contact/${settledOffline.id}');
+        await tester.pumpAndSettle();
+        expect(find.text('Photocopy Uncle'), findsOneWidget);
+        expect(find.text('01711998877'), findsOneWidget);
+
+        await tester.tap(find.byTooltip('Contact options'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Delete Contact'));
+        await tester.pumpAndSettle();
+
+        final deleteBtn = tester.widget<FilledButton>(
+          find.widgetWithText(FilledButton, 'Delete Contact'),
+        );
+        expect(deleteBtn.onPressed, isNotNull);
+        await tester.tap(find.widgetWithText(FilledButton, 'Delete Contact'));
+        await tester.pumpAndSettle();
+
+        // Safely popped back to LendingScreen and removed contact
+        expect(find.text('1-on-1 Khata (Pabo / Debo)'), findsOneWidget);
+        expect(find.text('Photocopy Uncle'), findsNothing);
+        expect(
+          (await store.watchContacts(uid).first)
+              .any((c) => c.id == settledOffline.id),
+          isFalse,
+        );
+      },
+    );
+
+    testWidgets(
+      'ContactEditorSheet and Delete dialog render cleanly at 320x640 with 280px keyboard inset in Light & Dark modes',
+      (tester) async {
+        tester.view.physicalSize = const Size(320, 640);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(() {
+          tester.view.resetPhysicalSize();
+          tester.view.resetDevicePixelRatio();
+        });
+
+        for (final theme in [AppTheme.light, AppTheme.dark]) {
+          final errors = <FlutterErrorDetails>[];
+          final prevOnError = FlutterError.onError;
+          FlutterError.onError = errors.add;
+          try {
+            final store = InMemoryHostelStore(
+              seedClock: DateTime(2026, 12, 15, 14, 0),
+            );
+
+            await tester.pumpWidget(
+              ProviderScope(
+                key: ValueKey<String>('narrow_edit_${theme.brightness.name}'),
+                overrides: [
+                  inMemoryStoreProvider.overrideWithValue(store),
+                ],
+                child: MaterialApp(
+                  theme: theme,
+                  builder: (context, child) => MediaQuery(
+                    data: MediaQuery.of(context).copyWith(
+                      viewInsets: const EdgeInsets.only(bottom: 280),
+                    ),
+                    child: child!,
+                  ),
+                  home: const ContactLedgerScreen(contactId: 'c_tong_mama'),
+                ),
+              ),
+            );
+            await tester.pumpAndSettle();
+
+            // Open Edit Contact sheet under 280px keyboard inset at 320x640
+            await tester.tap(find.byTooltip('Contact options'));
+            await tester.pumpAndSettle();
+            await tester.tap(find.text('Edit Contact'));
+            await tester.pumpAndSettle();
+            expect(find.text('Edit Contact'), findsOneWidget);
+            await tester.ensureVisible(find.text('Cancel'));
+            await tester.tap(find.text('Cancel'));
+            await tester.pumpAndSettle();
+
+            // Open Delete Contact dialog under 280px keyboard inset at 320x640
+            await tester.tap(find.byTooltip('Contact options'));
+            await tester.pumpAndSettle();
+            await tester.tap(find.text('Delete Contact'));
+            await tester.pumpAndSettle();
+            expect(find.text('Cannot delete yet'), findsOneWidget);
+            await tester.tap(find.text('Cancel'));
+            await tester.pumpAndSettle();
+          } finally {
+            FlutterError.onError = prevOnError;
+          }
+          expect(
+            errors,
+            isEmpty,
+            reason:
+                'Overflow errors at 320x640 + 280px keyboard inset: ${errors.map((e) => e.exceptionAsString()).join(" | ")}',
+          );
+        }
+      },
+    );
+
+    testWidgets(
+      'Contact options PopupMenuButton and synced _ReadOnlyChip render with zero RenderFlex overflow at 320x640 + 280px inset (2.0x textScale & long synced strings at 1.0x, Light & Dark)',
+      (tester) async {
+        tester.view.physicalSize = const Size(320, 640);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(() {
+          tester.view.resetPhysicalSize();
+          tester.view.resetDevicePixelRatio();
+        });
+
+        for (final theme in [AppTheme.light, AppTheme.dark]) {
+          // Part A: 2.0x textScaler + 280px keyboard inset on LendingScreen & ContactLedgerScreen + synced ContactEditorSheet
+          final errors2x = <FlutterErrorDetails>[];
+          final prevOnError = FlutterError.onError;
+          FlutterError.onError = errors2x.add;
+          try {
+            final store = InMemoryHostelStore(
+              seedClock: DateTime(2026, 12, 15, 14, 0),
+            );
+
+            // 1) LendingScreen Contact options PopupMenuButton at 2.0x
+            await tester.pumpWidget(
+              ProviderScope(
+                key: ValueKey<String>('lending_2x_${theme.brightness.name}'),
+                overrides: [
+                  inMemoryStoreProvider.overrideWithValue(store),
+                ],
+                child: MaterialApp(
+                  theme: theme,
+                  builder: (context, child) => MediaQuery(
+                    data: MediaQuery.of(context).copyWith(
+                      viewInsets: const EdgeInsets.only(bottom: 280),
+                      textScaler: const TextScaler.linear(2.0),
+                    ),
+                    child: child!,
+                  ),
+                  home: const LendingScreen(),
+                ),
+              ),
+            );
+            await tester.pumpAndSettle();
+
+            await tester.scrollUntilVisible(
+              find.text('Rakib'),
+              200,
+              scrollable: find.byType(Scrollable).first,
+            );
+            await tester.pumpAndSettle();
+            final lendingMenuBtn = find.byTooltip('Contact options').first;
+            await tester.ensureVisible(lendingMenuBtn);
+            await tester.pumpAndSettle();
+            await tester.tap(lendingMenuBtn);
+            await tester.pumpAndSettle();
+            expect(find.text('Edit Contact'), findsOneWidget);
+            expect(find.text('Delete Contact'), findsOneWidget);
+
+            // Dismiss menu before switching to ContactLedgerScreen
+            await tester.tapAt(const Offset(10, 10));
+            await tester.pumpAndSettle();
+
+            // 2) ContactLedgerScreen Contact options PopupMenuButton + synced ContactEditorSheet (_ReadOnlyChip) at 2.0x
+            await tester.pumpWidget(
+              ProviderScope(
+                key: ValueKey<String>('ledger_2x_${theme.brightness.name}'),
+                overrides: [
+                  inMemoryStoreProvider.overrideWithValue(store),
+                ],
+                child: MaterialApp(
+                  theme: theme,
+                  builder: (context, child) => MediaQuery(
+                    data: MediaQuery.of(context).copyWith(
+                      viewInsets: const EdgeInsets.only(bottom: 280),
+                      textScaler: const TextScaler.linear(2.0),
+                    ),
+                    child: child!,
+                  ),
+                  home: const ContactLedgerScreen(contactId: 'c_rakib'),
+                ),
+              ),
+            );
+            await tester.pumpAndSettle();
+
+            await tester.tap(find.byTooltip('Contact options'));
+            await tester.pumpAndSettle();
+            expect(find.text('Edit Contact'), findsOneWidget);
+            expect(find.text('Delete Contact'), findsOneWidget);
+
+            await tester.tap(find.text('Edit Contact'));
+            await tester.pumpAndSettle();
+            expect(find.textContaining('Synced Friend ·'), findsOneWidget);
+
+            await tester.ensureVisible(find.text('Cancel'));
+            await tester.tap(find.text('Cancel'));
+            await tester.pumpAndSettle();
+          } finally {
+            FlutterError.onError = prevOnError;
+          }
+          expect(
+            errors2x,
+            isEmpty,
+            reason:
+                'Overflow errors at 320x640 + 280px inset + 2.0x (${theme.brightness.name}): ${errors2x.map((e) => e.exceptionAsString()).join(" | ")}',
+          );
+
+          // Part B: 1.0x textScaler + 280px keyboard inset with very long synced strings in ContactEditorSheet (_ReadOnlyChip)
+          final errorsLong = <FlutterErrorDetails>[];
+          final prevOnErrorLong = FlutterError.onError;
+          FlutterError.onError = errorsLong.add;
+          try {
+            final store = InMemoryHostelStore(
+              seedClock: DateTime(2026, 12, 15, 14, 0),
+            );
+            final longSyncedContact = ContactPerson(
+              id: 'c_long_synced',
+              displayName:
+                  'LongSyncedRoommateNameForNarrowViewportOverflowRegressionTesting12345',
+              phoneNormalized:
+                  '+8801711223344-ext-99999999999999999999999999999999999999999999',
+              bkashNumber:
+                  '01811223344-personal-account-suffix-9999999999999999999999999999',
+              nagadNumber:
+                  '01911223344-personal-account-suffix-9999999999999999999999999999',
+              roleTag: 'Room 402',
+              isPinned: true,
+              linkedUid: 'uid_long_synced',
+              connectionId: 'uid_demo_me_uid_long_synced',
+              shortCode: 'HM999Z',
+              createdAt: DateTime(2026, 12, 1),
+            );
+
+            await tester.pumpWidget(
+              ProviderScope(
+                key: ValueKey<String>(
+                  'long_synced_1x_${theme.brightness.name}',
+                ),
+                overrides: [
+                  inMemoryStoreProvider.overrideWithValue(store),
+                ],
+                child: MaterialApp(
+                  theme: theme,
+                  builder: (context, child) => MediaQuery(
+                    data: MediaQuery.of(context).copyWith(
+                      viewInsets: const EdgeInsets.only(bottom: 280),
+                      textScaler: const TextScaler.linear(1.0),
+                    ),
+                    child: child!,
+                  ),
+                  home: Scaffold(
+                    body: ContactEditorSheet(
+                      uid: HostelSeedData.demoUser.uid,
+                      contact: longSyncedContact,
+                      clearFloatingNav: false,
+                    ),
+                  ),
+                ),
+              ),
+            );
+            await tester.pumpAndSettle();
+            expect(find.textContaining('Synced Friend · HM999Z'), findsOneWidget);
+          } finally {
+            FlutterError.onError = prevOnErrorLong;
+          }
+          expect(
+            errorsLong,
+            isEmpty,
+            reason:
+                'Overflow errors for long synced _ReadOnlyChip at 320x640 + 280px inset (${theme.brightness.name}): ${errorsLong.map((e) => e.exceptionAsString()).join(" | ")}',
           );
         }
       },

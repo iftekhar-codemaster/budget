@@ -810,6 +810,22 @@ export class FakePgPool implements QueryablePool {
       db.connections.push(row);
       return { rows: [structuredClone(row) as T], rowCount: 1 };
     }
+    if (sql.startsWith("DELETE FROM public.connections WHERE id = $1")) {
+      const [connId, uid] = params;
+      const before = db.connections.length;
+      const matching = db.connections.filter(
+        (c) =>
+          c.id === connId &&
+          (uid === undefined || c.user_a_uid === uid || c.user_b_uid === uid),
+      );
+      if (matching.length === 0) {
+        return { rows: [], rowCount: 0 };
+      }
+      db.connections = db.connections.filter((c) => c.id !== connId);
+      db.contacts = db.contacts.filter((c) => c.connection_id !== connId);
+      db.sharedLoans = db.sharedLoans.filter((l) => l.connection_id !== connId);
+      return { rows: [], rowCount: before - db.connections.length };
+    }
 
     // --- public.contacts ---
     if (sql.startsWith("SELECT id, connection_id FROM public.contacts WHERE owner_uid = $1 AND connection_id IS NOT NULL")) {
@@ -976,8 +992,50 @@ export class FakePgPool implements QueryablePool {
       found.updated_at = now;
       return { rows: [structuredClone(found) as T], rowCount: 1 };
     }
+    if (sql.startsWith("UPDATE public.contacts SET ")) {
+      const [uid, id] = params;
+      const found = db.contacts.find(
+        (c) => c.owner_uid === uid && c.id === id,
+      );
+      if (!found) return { rows: [], rowCount: 0 };
+      const setClause = sql.slice(
+        sql.indexOf("SET ") + 4,
+        sql.indexOf(" WHERE "),
+      );
+      for (const part of setClause.split(",")) {
+        const trimmed = part.trim();
+        if (trimmed === "updated_at = now()") {
+          found.updated_at = now;
+          continue;
+        }
+        const match = /^([a-z_]+)\s*=\s*\$(\d+)$/.exec(trimmed);
+        if (match) {
+          const col = match[1];
+          const idx = Number(match[2]) - 1;
+          found[col] = params[idx];
+        }
+      }
+      return { rows: [structuredClone(found) as T], rowCount: 1 };
+    }
+    if (sql.startsWith("DELETE FROM public.contacts WHERE owner_uid = $1 AND id = $2")) {
+      const [uid, id] = params;
+      const before = db.contacts.length;
+      db.contacts = db.contacts.filter(
+        (c) => !(c.owner_uid === uid && c.id === id),
+      );
+      db.localLoans = db.localLoans.filter(
+        (l) => !(l.owner_uid === uid && l.contact_id === id),
+      );
+      return { rows: [], rowCount: before - db.contacts.length };
+    }
 
     // --- public.shared_loans ---
+    if (sql.startsWith("SELECT * FROM public.shared_loans WHERE connection_id = $1 AND is_deleted = false")) {
+      const found = db.sharedLoans.filter(
+        (l) => l.connection_id === params[0] && l.is_deleted === false,
+      );
+      return { rows: structuredClone(found) as T[], rowCount: found.length };
+    }
     if (sql.startsWith("SELECT * FROM public.shared_loans WHERE id = $1")) {
       const found = db.sharedLoans.filter((l) => l.id === params[0]);
       return { rows: structuredClone(found) as T[], rowCount: found.length };
@@ -1124,6 +1182,15 @@ export class FakePgPool implements QueryablePool {
     // --- public.local_loans ---
     if (sql.startsWith("SELECT * FROM public.local_loans WHERE id = $1")) {
       const found = db.localLoans.filter((l) => l.id === params[0]);
+      return { rows: structuredClone(found) as T[], rowCount: found.length };
+    }
+    if (sql.startsWith("SELECT * FROM public.local_loans WHERE owner_uid = $1 AND contact_id = $2 AND is_deleted = false")) {
+      const found = db.localLoans.filter(
+        (l) =>
+          l.owner_uid === params[0] &&
+          l.contact_id === params[1] &&
+          l.is_deleted === false,
+      );
       return { rows: structuredClone(found) as T[], rowCount: found.length };
     }
     if (sql.startsWith("SELECT * FROM public.local_loans WHERE owner_uid = $1")) {
