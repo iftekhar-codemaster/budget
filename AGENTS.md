@@ -1,5 +1,7 @@
 # AGENTS.md — HisabMate Multi-Agent Engineering Constitution
 
+> **Navigation Rule:** Use the Repository Map below to open files directly. Do NOT run full directory scans (`ls`/`find`) unless a file is missing. For deep workflows, read the matching skill in `.agents/skills/<feature>/SKILL.md`.
+
 Welcome, Agent (**Carbon**, **Neon**, or peer coding agent). Read this file completely before modifying any code in this repository.
 
 ## 1. Product Mission
@@ -54,13 +56,53 @@ HisabMate tracks **1-on-1 micro-loans (`Pabo` / `Debo`)**, **multi-wallet balanc
 
 ---
 
-## 3. Repository Map
-- `lib/core/` — `Money`, `IdGenerator`, `ReceiptFormatter`, `AppColors`, `AppTheme`, `DefaultCategories`, `QuickPresets`, `GoRouter`.
-- `lib/domain/` — Pure-Dart enums, immutable models, repository interfaces, and `LedgerCalculator` engine.
-- `lib/data/mock/` — Seeded 6-roommate hostel dataset & reactive `InMemoryHostelStore` (powers Demo Mode & fast widget tests).
-- `lib/data/firebase/` — Live Firestore & Firebase Auth implementations (**`TASK_01`**).
-- `lib/data/providers/` — Riverpod DI & reactive computed providers.
-- `lib/features/` — Isolated vertical UI slices (`dashboard`, `lending`, `wallets`, `budget`, `auth`, `shell`).
-- `docs/ARCHITECTURE.md` — Deep technical & Firestore schema reference.
-- `docs/AGENT_ORCHESTRATION.md` — Parallel wave dispatch guide for Carbon & Neon.
-- `docs/tasks/` — Atomic task specs (`TASK_01` .. `TASK_06`).
+## 3. Repository Map (Exact Paths)
+
+### Entry & Routing
+- `lib/main.dart`, `lib/app.dart`, `lib/core/router/app_router.dart`
+
+### Config, Theme & Core Services
+- Config: `lib/core/config/app_build_info.dart`, `lib/core/config/app_environment.dart`, `lib/core/config/neon_config.dart`
+- Theme: `lib/core/theme/app_colors.dart`, `lib/core/theme/app_motion.dart`, `lib/core/theme/app_theme.dart`
+- Constants: `lib/core/constants/default_categories.dart`, `lib/core/constants/legal_documents.dart`, `lib/core/constants/quick_presets.dart`
+- Utils: `lib/core/utils/money.dart`, `lib/core/utils/id_generator.dart`, `lib/core/utils/receipt_formatter.dart`, `lib/core/utils/external_url_launcher.dart`
+- Services: `lib/core/notifications/reminder_service.dart`, `lib/core/services/app_update_service.dart`
+- Shared Widgets: `lib/core/widgets/animated_primitives.dart`, `lib/core/widgets/app_toast.dart`, `lib/core/widgets/counterparty_resolution_card.dart`, `lib/core/widgets/hisab_mate_logo.dart`, `lib/core/widgets/quick_log_sheet.dart`
+
+### Domain (Enums, Models, Interfaces & Engine)
+- Enums: `lib/domain/enums/ledger_enums.dart`
+- Models: `lib/domain/models/app_user.dart`, `lib/domain/models/wallet.dart`, `lib/domain/models/wallet_transaction.dart`, `lib/domain/models/contact_person.dart`, `lib/domain/models/loan_entry.dart`, `lib/domain/models/budget_plan.dart`
+- Repositories: `lib/domain/repositories/auth_repository.dart`, `lib/domain/repositories/wallet_repository.dart`, `lib/domain/repositories/contact_repository.dart`, `lib/domain/repositories/loan_repository.dart`, `lib/domain/repositories/budget_repository.dart`
+- Engine: `lib/domain/services/ledger_calculator.dart`
+
+### Data Layer & Riverpod Providers
+- Providers / DI: `lib/data/providers/repository_providers.dart`
+- Neon (Live + Offline Queue): `lib/data/neon/neon_sync_store.dart`, `lib/data/neon/neon_api_client.dart`, `lib/data/neon/neon_auth_client.dart`
+- Mock / Demo: `lib/data/mock/in_memory_repositories.dart`, `lib/data/mock/hostel_seed_data.dart`
+- Firebase: `lib/data/firebase/firestore_auth_repository.dart`, `lib/data/firebase/firestore_wallet_repository.dart`, `lib/data/firebase/firestore_contact_repository.dart`, `lib/data/firebase/firestore_loan_repository.dart`, `lib/data/firebase/firestore_budget_repository.dart`
+
+### Feature Screens & Widgets
+- Shell & Onboarding: `lib/features/shell/app_shell_screen.dart`, `lib/features/shell/splash_loading_screen.dart`, `lib/features/onboarding/presentation/setup_wizard_screen.dart`
+- Dashboard: `lib/features/dashboard/presentation/dashboard_screen.dart`, `lib/features/dashboard/presentation/widgets/net_worth_hero_card.dart`, `lib/features/dashboard/presentation/widgets/two_tap_roommate_bar.dart`
+- Khata / Lending: `lib/features/lending/presentation/lending_screen.dart`, `lib/features/lending/presentation/contact_ledger_screen.dart`, `lib/features/lending/presentation/widgets/contact_editor_sheet.dart`, `lib/features/lending/presentation/widgets/counterparty_resolution_card.dart`
+- Wallets: `lib/features/wallets/presentation/wallets_screen.dart`, `lib/features/wallets/presentation/widgets/wallet_brand_card.dart`, `lib/features/wallets/presentation/widgets/wallet_swap_module.dart`, `lib/features/wallets/presentation/widgets/wallet_transfer_sheet.dart`
+- Budget: `lib/features/budget/presentation/budget_screen.dart`, `lib/features/budget/presentation/widgets/budget_analytics_hero_card.dart`, `lib/features/budget/presentation/widgets/budget_plan_editor_sheet.dart`, `lib/features/budget/presentation/widgets/safe_to_spend_gauge.dart`, `lib/features/budget/presentation/widgets/weekly_capsule_bar_chart.dart`
+- Auth, Profile & About: `lib/features/auth/presentation/auth_screen.dart`, `lib/features/auth/presentation/profile_settings_screen.dart`, `lib/features/auth/presentation/qr_scan_screen.dart`, `lib/features/auth/presentation/widgets/auth_visuals.dart`, `lib/features/about/presentation/about_screen.dart`, `lib/features/about/presentation/legal_document_screen.dart`
+
+### Neon Backend (Hono + Postgres 18)
+- Config: `neon.ts`
+- Core: `backend/src/index.ts`, `backend/src/app.ts`, `backend/src/auth.ts`, `backend/src/db.ts`, `backend/src/errors.ts`, `backend/src/migrate.ts`, `backend/src/serializers.ts`
+- Routes: `backend/src/routes/me.ts`, `backend/src/routes/wallets.ts`, `backend/src/routes/contacts.ts`, `backend/src/routes/loans.ts`, `backend/src/routes/budgets.ts`, `backend/src/routes/google_oauth.ts`, `backend/src/routes/helpers.ts`
+
+### Release & CI
+- `pubspec.yaml`, `.github/workflows/release-apk.yml`
+
+### On-Demand Feature Skills (read only when needed)
+- `.agents/skills/release-and-deploy/SKILL.md` — version bumps, `neon deploy --yes`, GitHub Actions APK releases
+- `.agents/skills/neon-sync-backend/SKILL.md` — Neon Hono API, Postgres 18, Better Auth, offline cache/FIFO queue
+- `.agents/skills/khata-lending/SKILL.md` — 1-on-1 Khata (`Pabo`/`Debo`), QR 2-way sync, contact edit/delete rules & tests
+
+### Docs
+- `docs/ARCHITECTURE.md` — Deep technical & Firestore schema reference
+- `docs/AGENT_ORCHESTRATION.md` — Parallel wave dispatch guide for Carbon & Neon
+- `docs/tasks/` — Atomic task specs (`TASK_01` .. `TASK_06`)
